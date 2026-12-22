@@ -21,7 +21,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 | Área | Estado |
 | --- | --- |
 | Núcleo técnico (fase 1) | Completo: parser HCL, modelo vinculado a la fuente, edición de literales preservando bytes y detección de cambios externos. |
-| IDE local (fase 2) | Mayormente completo. Abre al arrancar la carpeta indicada o la raíz con `.tf`, y explica un puerto ocupado. Faltan proyectos recientes y la gestión de archivos desde la interfaz (crear, renombrar, eliminar). |
+| IDE local (fase 2) | Mayormente completo. Abre al arrancar la carpeta indicada o la raíz con `.tf`, y explica un puerto ocupado. Las carpetas recientes se abren con un clic y `⌘K`/`Ctrl+K` busca recursos, archivos y acciones. Falta la gestión de archivos desde la interfaz (crear, renombrar, eliminar). |
 | Edición bidireccional (fase 3) | Núcleo completo y **en tiempo real**: código → diagrama mientras se escribe, inspector → código al instante, archivo externo → diagrama con eventos nativos y autoguardado de HCL válido con control de revisión. Los borradores sobreviven a cerrar o recargar la pestaña (IndexedDB, 7 días) y un conflicto se compara y resuelve (conservar el mío con fusión de tres vías, usar el del disco o editar el resultado). Falta el historial. |
 | Proyectos habituales (fase 4) | En curso: variables, locals (uno por clave), outputs y proveedores con alias son nodos con aristas; `count`/`for_each` se marcan sin expandir; el inspector explica por qué una propiedad no es editable; `.tf.json` se lista con aviso. Solo se leen los `tfvars` del proyecto para Floci. |
 | Planes (fase 6) | Parcial por otra vía: el plan generado contra Floci se muestra sobre el diagrama. Todavía no se importa un JSON arbitrario. |
@@ -34,7 +34,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 - [x] Primer usuario: persona con conocimientos básicos o intermedios de Terraform y AWS.
 - [x] Flujo principal: iniciar programa → navegador local → Abrir carpeta → código y arquitectura → editar → guardar → sincronizar.
-- [ ] Un proyecto activo por sesión al principio; proyectos recientes para cambiar de carpeta.
+- [x] Un proyecto activo por sesión al principio; proyectos recientes para cambiar de carpeta.
 - [x] Selector de carpetas dentro de la interfaz, respaldado por Go, con opción de pegar una ruta.
 - [x] Stack propuesto: Go, HCL, React, TypeScript, Vite, Monaco y React Flow. El diagrama se ordena por capas con dagre al abrir el proyecto y con «Ordenar»; mientras se edita, cada nodo conserva su sitio.
 - [x] Definir la política de guardado. Decisión: cambios en vivo y autoguardado de borradores con HCL válido (desactivable), además de Guardar/Ctrl-S/Cmd-S. El diagrama refleja el borrador y los borradores se indican explícitamente.
@@ -73,7 +73,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 - [x] Un programa sirve frontend y API en el mismo puerto local. Los binarios de release llevan el frontend incrustado (`web/embed.go`) y abren el navegador al arrancar (`--open`).
 - [x] Puerto configurable con `--port` (las pruebas de navegador usan el 7332), mensaje claro si está ocupado e instrucciones de inicio y cierre en el README. También abre al arrancar la carpeta indicada (`terradock ./infra`) o la raíz si tiene `.tf`.
-- [ ] Botón Abrir carpeta, navegación de directorios, ruta manual y proyectos recientes.
+- [x] Botón Abrir carpeta, navegación de directorios, ruta manual y proyectos recientes.
 - [ ] Detectar ausencia de archivos Terraform en la carpeta, permisos insuficientes y carpetas con varios entornos; permitir elegir la raíz adecuada.
 - [ ] Explorador con archivos y carpetas, búsqueda de archivos y apertura en pestañas.
 - [ ] Crear y renombrar archivos de trabajo; eliminación explícita y recuperable, con conflictos gestionados. Estas operaciones no implican refactorización automática de referencias Terraform.
