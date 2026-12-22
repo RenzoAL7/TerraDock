@@ -7,6 +7,7 @@ import { GitCompareArrows } from "lucide-react";
 import "./monacoSetup";
 import type { monaco } from "./monacoSetup";
 import { rebase } from "./rebase";
+import { useTheme } from "../../app/theme";
 
 let models = 0;
 
@@ -46,6 +47,7 @@ export default function ConflictDiff({
    */
   onApply: (text: string, basis: DiskBasis) => void;
 }) {
+  const theme = useTheme();
   const [id] = useState(() => ++models);
   const [editing, setEditing] = useState(false);
   const [result, setResult] = useState(mine);
@@ -80,10 +82,12 @@ export default function ConflictDiff({
       useInlineViewWhenSpaceIsLimited: true,
       minimap: { enabled: false },
       fontFamily: "IBM Plex Mono, monospace",
-      fontSize: 12,
-      lineHeight: 23,
+      fontSize: 13,
+      lineHeight: 22,
       scrollBeyondLastLine: false,
-      wordWrap: "on",
+      // Off on both sides: Monaco only wraps the right one, and the lines
+      // would no longer face each other.
+      wordWrap: "off",
       tabSize: 2,
       originalAriaLabel: `Versión del disco ${file}`,
       modifiedAriaLabel: editing
@@ -175,7 +179,7 @@ export default function ConflictDiff({
           original={editing && basis ? basis.content : disk}
           modified={result}
           language="terradock-hcl"
-          theme="terradock-night"
+          theme={`terradock-${theme}`}
           originalModelPath={`inmemory://conflict/${id}/disco/${file}`}
           modifiedModelPath={`inmemory://conflict/${id}/borrador/${file}`}
           keepCurrentOriginalModel

@@ -91,6 +91,12 @@ async function openLocalFolder(
   return directory;
 }
 
+/** The less frequent actions live in the "Más opciones" menu. */
+async function chooseMore(page: Page, name: string) {
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
 async function openInstanceCode(page: Page, id = "aws_instance.app_a") {
   await page.getByTestId(`resource-${id}`).click();
   await page.getByRole("button", { name: /^main\.tf:\d+$/ }).click();
@@ -135,6 +141,11 @@ test.beforeEach(async ({ request, page }) => {
   browserErrors = [];
   // Manual-save scenarios below; live autosave has its own tests.
   await setAutosave(page, false);
+  // Most scenarios use the explorer and the inspector: they start in the view
+  // that has them. What a new user sees has its own test.
+  await page.addInitScript(() => {
+    localStorage["terradock.view"] ??= "architecture";
+  });
   page.on("pageerror", (error) => browserErrors.push(error.message));
   const response = await request.get("/api/session");
   expect(response.ok()).toBeTruthy();
@@ -196,7 +207,7 @@ test("permite explorar la arquitectura y abrir ayuda en una pantalla estrecha", 
   await expect(
     page.getByRole("button", { name: "Mostrar explorador", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Ayuda", exact: true }).click();
+  await chooseMore(page, "Ayuda");
   const dialog = page.getByRole("dialog", {
     name: "Tu workspace de Terraform",
   });
@@ -259,6 +270,7 @@ test("escribir en el código actualiza el diagrama en vivo sin guardar", async (
   await expect(page.getByTestId("node-aws_instance.app_a")).toContainText(
     "t3.xlarge",
   );
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
   await expect(page.getByLabel("instance_type")).toHaveValue("t3.xlarge");
   expect(
     (await project(request)).files.find((file) => file.path === "main.tf")!
@@ -299,7 +311,7 @@ test("cambia entre los ejemplos y muestra su propio conjunto de recursos", async
   request,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Ejemplos", exact: true }).click();
+  await chooseMore(page, "Ejemplos");
   await page.getByRole("button", { name: /Red mínima AWS/ }).click();
   await expect(page.getByTestId("resource-aws_instance.web")).toBeVisible();
   // Three resources plus the ami_id variable they reference.
@@ -307,7 +319,7 @@ test("cambia entre los ejemplos y muestra su propio conjunto de recursos", async
   expect(declared.filter((r) => r.block === "resource")).toHaveLength(3);
   expect(declared.map((r) => r.id)).toContain("var.ami_id");
   await expect(page.getByTestId("resource-aws_instance.app_a")).toHaveCount(0);
-  await page.getByRole("button", { name: "Ejemplos", exact: true }).click();
+  await chooseMore(page, "Ejemplos");
   await page.getByRole("button", { name: /Aplicación web AWS/ }).click();
   await expect(page.getByTestId("resource-aws_instance.app_a")).toBeVisible();
   await expect(page.getByTestId("resource-aws_instance.web")).toHaveCount(0);
@@ -336,7 +348,7 @@ test("un error de sintaxis conserva el gráfico anterior y muestra los diagnóst
   await expect(page.getByTestId("node-aws_instance.app_a")).toBeVisible();
   await page
     .getByRole("button", {
-      name: /El gráfico conserva la última configuración válida/,
+      name: /El diagrama conserva la última versión válida/,
     })
     .click();
   await expect(
@@ -803,10 +815,11 @@ test("descartar el borrador también descarta lo escrito en el inspector", async
   await page
     .getByRole("button", { name: "Descartar borrador", exact: true })
     .click();
-  await expect(page.getByLabel("instance_type")).toHaveValue("t3.small");
   await expect(page.getByTestId("node-aws_instance.app_a")).toContainText(
     "t3.small",
   );
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
+  await expect(page.getByLabel("instance_type")).toHaveValue("t3.small");
 });
 
 /** Drafts this browser profile keeps in IndexedDB, by file. */
@@ -960,7 +973,7 @@ test("la ayuda borra los borradores guardados en este navegador", async ({
   await reloadKeepingDrafts(page);
   const offer = page.getByRole("status").filter({ hasText: "main.tf" });
   await expect(offer).toContainText("borrador sin guardar");
-  await page.getByRole("button", { name: "Ayuda" }).click();
+  await chooseMore(page, "Ayuda");
   const clear = page.getByRole("button", {
     name: "Borrar borradores guardados en este navegador",
   });
@@ -1102,12 +1115,9 @@ test("crear un recurso desde el diagrama lo escribe en el archivo, lo selecciona
     .poll(() => readFile(file, "utf8"))
     .toBe(localSource + createdSubnet);
   await expect(page.getByTestId("node-aws_subnet.db")).toBeVisible();
-  await expect(page.getByTestId("resource-aws_subnet.db")).toHaveClass(
-    /active/,
-  );
   await expect(
-    page.getByRole("complementary", { name: "Inspector de propiedades" }),
-  ).toContainText("db");
+    page.locator(".react-flow__node.selected").getByTestId(/^node-/),
+  ).toHaveAttribute("data-testid", "node-aws_subnet.db");
   await expect(page.locator(".view-lines")).toContainText(
     'resource "aws_subnet" "db"',
   );
@@ -1142,6 +1152,7 @@ test("crear un recurso desde el diagrama lo escribe en el archivo, lo selecciona
     .poll(() => readFile(created, "utf8"))
     .toBe(createdSubnet.slice(1));
   await expect(page.getByTestId("node-aws_subnet.db")).toBeVisible();
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
   await page.getByLabel("cidr_block").fill("10.0.7.0/24");
   await expect
     .poll(() => readFile(created, "utf8"))
@@ -1389,6 +1400,7 @@ test("con 300 recursos, archivo, código e inspector llegan al diagrama en menos
   await page
     .getByRole("button", { name: "Dividir vista", exact: true })
     .click();
+  await page.getByRole("button", { name: "Mostrar explorador" }).click();
   await page.getByTestId(`resource-${id}`).click();
   await expect(page.locator(node)).toBeVisible();
   const timings: Record<string, number> = {};
@@ -1399,9 +1411,15 @@ test("con 300 recursos, archivo, código e inspector llegan al diagrama en menos
   let started = Date.now();
   await writeFile(join(directory, "part00.tf"), external);
   timings.archivo = await reached("t3.ext", started);
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
+  await expect(page.locator(node)).toBeVisible();
   started = Date.now();
   await page.getByLabel("instance_type").fill("t3.inspector");
   timings.inspector = await reached("t3.inspector", started);
+  await page
+    .getByRole("button", { name: "Dividir vista", exact: true })
+    .click();
+  await expect(page.locator(node)).toBeVisible();
   await expect(page.locator(".view-lines")).toContainText("t3.inspector");
   started = Date.now();
   await replaceEditorContent(
@@ -1621,7 +1639,7 @@ test("la ayuda enlaza los avisos de licencia que incluye el binario", async ({
   request,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Ayuda", exact: true }).click();
+  await chooseMore(page, "Ayuda");
   const layout = page.getByRole("link", { name: /dagre, graphlib/ });
   const fonts = page.getByRole("link", { name: "licencias de fuentes" });
   const layoutText = await (
@@ -1656,7 +1674,7 @@ test("escribir un recurso nuevo o cambiar de vista no mueve los nodos existentes
   expect(await transforms(page)).toEqual(before);
 
   // A bucket typed in the middle of the file, and one inside the subnet.
-  await page.getByTestId("resource-aws_instance.web").click();
+  await page.getByTestId("node-aws_instance.web").click();
   await replaceEditorContent(
     page,
     localSource.replace(
@@ -1671,4 +1689,228 @@ test("escribir un recurso nuevo o cambiar de vista no mueve los nodos existentes
   for (const id of Object.keys(before))
     expect(after[id], `${id} no se movió`).toBe(before[id]);
   await expect.poll(() => overlaps(page)).toEqual([]);
+});
+
+test("⌘/Ctrl + K busca y abre recursos y vistas, también desde el editor", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("resource-aws_instance.app_a")).toBeVisible();
+  const palette = page.getByRole("dialog", { name: "Buscar y ejecutar" });
+  const search = palette.getByRole("combobox");
+
+  await page.keyboard.press("ControlOrMeta+K");
+  await expect(search).toBeFocused();
+  await search.fill("terradock vpc");
+  await expect(palette.getByRole("option").first()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await search.press("Enter");
+  await expect(palette).toHaveCount(0);
+  await expect(
+    page.getByRole("complementary", { name: "Inspector de propiedades" }),
+  ).toContainText("aws_vpc.main");
+
+  // The code editor does not keep the shortcut for itself.
+  await page.getByRole("button", { name: "Código", exact: true }).click();
+  await page.getByRole("textbox", { name: /^Código Terraform/ }).focus();
+  await page.keyboard.press("ControlOrMeta+K");
+  await search.fill("nada-con-este-nombre");
+  await expect(palette).toContainText("Nada coincide");
+  await search.press("Escape");
+  await expect(palette).toHaveCount(0);
+});
+
+test("los atajos de una tecla cambian de vista, pero no al escribir", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("resource-aws_instance.app_a").click();
+  const code = page.getByRole("button", { name: "Código", exact: true });
+  const search = page.getByRole("textbox", { name: "Buscar recursos" });
+  await search.fill("");
+  await search.pressSequentially("n2");
+  await expect(search).toHaveValue("n2");
+  await expect(code).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Quitar filtro" }).click();
+  await page.keyboard.press("2");
+  await expect(code).toHaveAttribute("aria-pressed", "true");
+});
+
+test("el tema elegido y las carpetas recientes se recuerdan al recargar", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await chooseMore(page, "Usar tema claro");
+  const directory = await openLocalFolder(page);
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+
+  // With another project open, the folder is one click away.
+  await chooseMore(page, "Ejemplos");
+  await page.getByRole("button", { name: /Aplicación web AWS/ }).click();
+  await expect(page.getByTestId("resource-aws_instance.app_a")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Abrir carpeta", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Abrir carpeta local" })
+    .getByRole("button", { name: directory })
+    .click();
+  await expect(page.getByTestId("resource-aws_instance.web")).toBeVisible();
+});
+
+test("el divisor de la vista dividida se mueve con el teclado y se recuerda", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Dividir vista", exact: true })
+    .click();
+  const splitter = page.getByRole("separator", { name: "Tamaño del diagrama" });
+  const canvas = page.getByTestId("architecture-canvas");
+  const before = (await canvas.boundingBox())!.width;
+  await splitter.press("ArrowLeft");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "52");
+  expect((await canvas.boundingBox())!.width).toBeLessThan(before);
+  await page.reload();
+  await expect(splitter).toHaveAttribute("aria-valuenow", "52");
+});
+
+test("un plan vigente lista sus cambios, y cada uno lleva a su recurso", async ({
+  page,
+  request,
+}) => {
+  const { id } = await project(request);
+  // No emulator in this suite: the status is the server's own, as if one were
+  // running with a plan just made.
+  await page.route("**/api/floci", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: {
+        ...(await response.json()),
+        reachable: true,
+        terraform: "/usr/bin/terraform",
+        terraformVersion: "1.15.0",
+        variables: [],
+        deployed: ["aws_vpc.main"],
+        plan: {
+          projectId: id,
+          stale: false,
+          createdAt: "2026-12-21T12:00:00Z",
+          counts: { create: 1, delete: 1 },
+          changes: { "aws_lb.web": "create", "aws_s3_bucket.old": "delete" },
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Emulador", exact: true }).click();
+  const changes = page.getByRole("list", { name: "Cambios del plan" });
+  // The riskiest first; what is no longer in the files has nowhere to go.
+  await expect(changes.getByRole("listitem").first()).toContainText(
+    "aws_s3_bucket.old",
+  );
+  await expect(changes.getByRole("button")).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "Aplicar plan" }),
+  ).toBeEnabled();
+  await changes.getByRole("button", { name: "aws_lb.web" }).click();
+  const node = page.getByTestId("node-aws_lb.web");
+  await expect(node.getByTestId("deploy-mark")).toHaveText("+ crear");
+  await expect(
+    page.getByRole("complementary", { name: "Inspector de propiedades" }),
+  ).toContainText("aws_lb.web");
+});
+
+test("el editor busca con ⌘/Ctrl + F y comenta líneas, sin escribir en el archivo", async ({
+  page,
+  request,
+}) => {
+  const before = await project(request);
+  await page.goto("/");
+  await openInstanceCode(page);
+  const code = page.getByRole("textbox", { name: /^Código Terraform/ });
+  await code.focus();
+  await page.keyboard.press("ControlOrMeta+F");
+  const find = page.getByRole("textbox", { name: "Find", exact: true });
+  await expect(find).toBeFocused();
+  await page.keyboard.type("aws_instance");
+  await expect(page.locator(".find-widget .matchesCount")).toHaveText(
+    /^\d+ of \d+$/,
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("sync-status")).toHaveText(
+    "Sincronizado con el archivo",
+  );
+  expect((await project(request)).revision).toBe(before.revision);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(page.locator(".view-line").first()).toHaveText(/^#/);
+  await page.keyboard.press("ControlOrMeta+Z");
+});
+
+test("al abrir solo se ve el diagrama; el inspector aparece al elegir un recurso", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const inspector = page.getByRole("complementary", {
+    name: "Inspector de propiedades",
+  });
+  const bucket = page.getByTestId("node-aws_s3_bucket.assets");
+  await expect(bucket).toBeVisible();
+  await expect(inspector).toHaveCount(0);
+  // The rightmost node stays in sight when the inspector takes its place.
+  await bucket.click();
+  await expect(inspector).toContainText("aws_s3_bucket.assets");
+  await expect
+    .poll(async () => {
+      const node = (await bucket.boundingBox())!;
+      return node.x + node.width <= (await inspector.boundingBox())!.x;
+    })
+    .toBe(true);
+  // Dragging another node moves it without choosing it.
+  const other = page.getByTestId("node-var.ami_id");
+  const box = (await other.boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60, box.y + 120, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await other.boundingBox())!.y)
+    .toBeGreaterThan(box.y + 50);
+  await expect(inspector).toContainText("aws_s3_bucket.assets");
+  await expect(
+    page.locator(".react-flow__node.selected").getByTestId(/^node-/),
+  ).toHaveAttribute("data-testid", "node-aws_s3_bucket.assets");
+  // A click on the empty canvas goes back to the diagram alone.
+  await page
+    .getByTestId("architecture-canvas")
+    .click({ position: { x: 30, y: 30 } });
+  await expect(inspector).toHaveCount(0);
+});
+
+test("un usuario nuevo ve el diagrama a la izquierda y el código a la derecha", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.removeItem("terradock.view"));
+  await page.goto("/");
+  const canvas = page.getByTestId("architecture-canvas");
+  const code = page.getByRole("textbox", { name: /^Código Terraform/ });
+  await expect(code).toBeVisible();
+  const left = (await canvas.boundingBox())!;
+  const right = (await page.locator(".editor-pane").boundingBox())!;
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+  expect(right.y).toBe(left.y);
+  // Choosing a resource shows its block, in its own file, with no third panel.
+  await page.getByTestId("node-aws_s3_bucket.assets").click();
+  await expect(code).toHaveAccessibleName(/data\.tf$/);
+  await expect(page.locator(".linked-resource-line").first()).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Inspector de propiedades" }),
+  ).toHaveCount(0);
 });

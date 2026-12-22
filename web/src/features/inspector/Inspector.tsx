@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight,
-  Braces,
-  FileCode2,
-  LockKeyhole,
-  RadioTower,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Check, Copy, FileCode2, X } from "lucide-react";
 import type { Project, Property, Resource } from "../../lib/types";
 import { ResourceIcon } from "../architecture/ArchitectureCanvas";
 import { hidesValue, SENSITIVE_TEXT } from "../../lib/sensitive";
@@ -46,7 +39,6 @@ interface Props {
   resources: Resource[];
   valid: boolean;
   drafts: Record<string, PropertyDraft>;
-  syncNote: string;
   onDraft: (key: string, draft: PropertyDraft | null) => void;
   /** Apply a value to the code draft; resolves to an error message or "". */
   onApply: (
@@ -68,7 +60,6 @@ export function Inspector({
   resources,
   valid,
   drafts,
-  syncNote,
   onDraft,
   onApply,
   onCode,
@@ -96,53 +87,63 @@ export function Inspector({
   };
   const editable = resource.properties.filter((p) => p.editable);
   const readOnly = resource.properties.filter((p) => !p.editable);
+  const [copied, setCopied] = useState("");
+  const copyAddress = () =>
+    void navigator.clipboard.writeText(resource.id).then(
+      () => {
+        setCopied(resource.id);
+        window.setTimeout(() => setCopied(""), 1_500);
+      },
+      () => setCopied(""),
+    );
   return (
     <aside className="inspector" aria-label="Inspector de propiedades">
-      <div className="panel-heading">
-        <span>INSPECTOR</span>
+      <div className="inspector-identity">
+        <span className={`large-resource-icon cat-${resource.category}`}>
+          <ResourceIcon resource={resource} size={22} />
+        </span>
+        <div>
+          <h2>{resource.label || resource.name}</h2>
+          <span>{shortType(resource.type)}</span>
+        </div>
         <button
           className="icon-button"
           aria-label="Cerrar inspector"
+          title="Cerrar inspector"
           onClick={onClose}
         >
-          <X size={15} />
+          <X size={16} />
         </button>
       </div>
-      <div className="inspector-identity">
-        <span className={`large-resource-icon ${resource.category}`}>
-          <ResourceIcon resource={resource} size={26} />
-        </span>
-        <div>
-          <span className="eyebrow">{shortType(resource.type)}</span>
-          <h2>{resource.label || resource.name}</h2>
-        </div>
-      </div>
       <div className="resource-address">
-        <code>{resource.id}</code>
-        <span>Declarado en Terraform</span>
+        <button
+          title="Copiar la dirección de Terraform"
+          aria-label={`Copiar dirección ${resource.id}`}
+          onClick={copyAddress}
+        >
+          <code>{resource.id}</code>
+          {copied === resource.id ? <Check size={14} /> : <Copy size={14} />}
+        </button>
+        <button
+          title="Abrir en el código"
+          onClick={() => onCode(resource.file, resource.line)}
+        >
+          <FileCode2 size={14} />
+          <code>
+            {resource.file}:{resource.line}
+          </code>
+          <ArrowUpRight size={14} />
+        </button>
+        <span role="status" className="visually-hidden">
+          {copied ? "Dirección copiada" : ""}
+        </span>
       </div>
-      <button
-        className="source-link"
-        onClick={() => onCode(resource.file, resource.line)}
-      >
-        <FileCode2 size={15} />
-        <code>
-          {resource.file}:{resource.line}
-        </code>
-        <ArrowUpRight size={15} />
-      </button>
       <div className="inspector-scroll">
         <section className="property-section">
-          <h3>
-            Propiedades <span>{resource.properties.length}</span>
-          </h3>
-          <p className="field-note live-note">
-            <RadioTower size={12} /> {syncNote}
-          </p>
           {!valid && (
             <p className="field-note">
               Corrige los errores de sintaxis para editar propiedades. El
-              gráfico muestra la última versión válida.
+              diagrama muestra la última versión válida.
             </p>
           )}
           {editable.map((property) => {
@@ -159,10 +160,7 @@ export function Inspector({
                 className={`property-field ${draft ? "field-dirty" : ""} ${error ? "field-error" : ""}`}
                 key={key}
               >
-                <label htmlFor={key}>
-                  {property.name}
-                  <span>literal</span>
-                </label>
+                <label htmlFor={key}>{property.name}</label>
                 {typeof property.value === "boolean" ? (
                   <select
                     id={key}
@@ -189,74 +187,50 @@ export function Inspector({
               </div>
             );
           })}
-          {readOnly.map((property, index) => (
-            <div
-              className="property-field read-only"
-              key={`${property.name}-${index}`}
-            >
-              <label>
-                <span>{property.name}</span>
-                {property.kind === "expression" ? (
-                  <span className="expression-badge">ƒx expresión</span>
-                ) : (
-                  <span className="readonly-badge">
-                    <LockKeyhole size={11} /> solo lectura
-                  </span>
-                )}
-              </label>
-              {hidesValue(resource, property) ? (
-                <code className="property-expression">{SENSITIVE_TEXT}</code>
-              ) : (
-                <code
-                  className="property-expression"
-                  title={property.expression}
-                >
-                  {property.expression}
-                </code>
-              )}
-              {property.readOnlyReason && (
-                <p className="read-only-reason">{property.readOnlyReason}</p>
-              )}
-              <button
-                className="text-link"
-                onClick={() => onCode(resource.file, property.line)}
-              >
-                Editar en código <ArrowUpRight size={12} />
-              </button>
-            </div>
-          ))}
+          {!resource.properties.length && (
+            <p className="field-note">Este bloque no declara propiedades.</p>
+          )}
+          {readOnly.length > 0 && (
+            <>
+              <h3>Se editan en el código</h3>
+              {readOnly.map((property, index) => {
+                const text = hidesValue(resource, property)
+                  ? SENSITIVE_TEXT
+                  : property.expression;
+                return (
+                  <button
+                    className="code-property"
+                    key={`${property.name}-${index}`}
+                    // Why it is not a field, and the value in full.
+                    title={[text, property.readOnlyReason]
+                      .filter(Boolean)
+                      .join("\n\n")}
+                    onClick={() => onCode(resource.file, property.line)}
+                  >
+                    <span>{property.name}</span>
+                    <code>{text}</code>
+                  </button>
+                );
+              })}
+            </>
+          )}
         </section>
-        <section className="property-section">
-          <h3>
-            Referencias <span>{resource.dependsOn.length}</span>
-          </h3>
-          {resource.dependsOn.length ? (
-            resource.dependsOn.map((id) => (
+        {resource.dependsOn.length > 0 && (
+          <section className="property-section">
+            <h3>Conectado con</h3>
+            {resource.dependsOn.map((id) => (
               <button
                 className="reference-item"
                 key={id}
                 onClick={() => onSelect(id)}
                 disabled={!resources.some((r) => r.id === id)}
               >
-                <Braces size={14} />
                 <code>{id}</code>
                 <ArrowUpRight size={12} />
               </button>
-            ))
-          ) : (
-            <p className="field-note">
-              Sin referencias directas a otros recursos.
-            </p>
-          )}
-        </section>
-      </div>
-      <div className="inspector-footnote">
-        <LockKeyhole size={13} />
-        <span>
-          {project.mode === "demo"
-            ? "Los cambios del ejemplo viven en memoria."
-            : "Los cambios se guardan en tu equipo."}
-        </span>
+            ))}
+          </section>
+        )}
       </div>
     </aside>
   );

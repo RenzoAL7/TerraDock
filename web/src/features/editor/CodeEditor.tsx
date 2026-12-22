@@ -4,6 +4,7 @@ import type { Diagnostic } from "../../lib/types";
 import { minimalEdit } from "./minimalEdit";
 import { monaco } from "./monacoSetup";
 import { PendingReveal } from "./reveal";
+import { useTheme } from "../../app/theme";
 
 /** Apply a change from outside as one minimal, undoable edit. */
 function applyEdit(
@@ -53,6 +54,7 @@ export default function CodeEditor({
   highlight?: { start: number; end: number } | null;
   readOnly?: boolean;
 }) {
+  const theme = useTheme();
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(
     null,
@@ -144,7 +146,7 @@ export default function CodeEditor({
     <Editor
       path={path}
       language="terradock-hcl"
-      theme="terradock-night"
+      theme={`terradock-${theme}`}
       defaultValue={value}
       onChange={(v) => onChange(v ?? "")}
       loading={<div className="editor-loading">Abriendo editor local…</div>}
@@ -174,9 +176,9 @@ export default function CodeEditor({
         automaticLayout: true,
         minimap: { enabled: false },
         fontFamily: "IBM Plex Mono, monospace",
-        fontSize: 12,
-        lineHeight: 23,
-        padding: { top: 20, bottom: 20 },
+        fontSize: 13,
+        lineHeight: 22,
+        padding: { top: 14, bottom: 14 },
         scrollBeyondLastLine: false,
         wordWrap: "on",
         tabSize: 2,

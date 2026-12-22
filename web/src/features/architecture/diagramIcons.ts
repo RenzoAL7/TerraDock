@@ -19,8 +19,10 @@ import type { Resource } from "../../lib/types";
 import type { DeployMark } from "../deploy/useFloci";
 
 /**
- * Icons and colors of the diagram cards, shared by the canvas and the SVG/PNG
- * export so both draw the same thing.
+ * Icons of the diagram cards, shared by the canvas and the SVG/PNG export so
+ * both draw the same shapes. The colors here are the export's, always light so
+ * the file fits any document; the canvas takes its own from the theme
+ * (`.cat-*` and `.mark-*` in styles.css).
  */
 export interface IconSpec {
   /** Stable name, used as the `<symbol>` id in exports. */
@@ -61,7 +63,9 @@ const defaultColors = { color: "#a8784e", background: "#fbf2e9" };
 /** VPC and subnet headings use their own icon color, without background. */
 export const scopeIconColor = { vpc: "#7c9fb8", subnet: "#81a494" };
 
-export function iconFor(resource: Resource): IconSpec {
+export function iconFor(
+  resource: Pick<Resource, "type" | "category">,
+): IconSpec {
   const [name, Icon] =
     resource.type === "aws_internet_gateway"
       ? ["globe-2", Globe2]
@@ -75,7 +79,7 @@ export function iconFor(resource: Resource): IconSpec {
   };
 }
 
-/** Floci marks: text and colors, as `.mark-*` in styles.css. */
+/** Emulator marks: text, and the colors of the export. */
 export const markStyle: Record<
   DeployMark,
   { label: string; color: string; background: string; border: string }
