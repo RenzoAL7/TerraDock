@@ -1848,10 +1848,15 @@ test("el editor busca con ⌘/Ctrl + F y comenta líneas, sin escribir en el arc
     "Sincronizado con el archivo",
   );
   expect((await project(request)).revision).toBe(before.revision);
-  await page.keyboard.press("ControlOrMeta+Home");
+  // The cursor stays on the match: its line is commented, and undone.
+  const commented = page
+    .locator(".view-line")
+    .filter({ hasText: '# resource "aws_instance"' });
+  await expect(commented).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+/");
-  await expect(page.locator(".view-line").first()).toHaveText(/^#/);
+  await expect(commented).toHaveCount(1);
   await page.keyboard.press("ControlOrMeta+Z");
+  await expect(commented).toHaveCount(0);
 });
 
 test("al abrir solo se ve el diagrama; el inspector aparece al elegir un recurso", async ({
@@ -1867,14 +1872,20 @@ test("al abrir solo se ve el diagrama; el inspector aparece al elegir un recurso
   // The rightmost node stays in sight when the inspector takes its place.
   await bucket.click();
   await expect(inspector).toContainText("aws_s3_bucket.assets");
+  // The diagram slides to uncover it: wait until the node stops moving.
+  let last = NaN;
   await expect
     .poll(async () => {
       const node = (await bucket.boundingBox())!;
-      return node.x + node.width <= (await inspector.boundingBox())!.x;
+      const right = node.x + node.width;
+      const settled = right === last;
+      last = right;
+      return settled && right <= (await inspector.boundingBox())!.x;
     })
     .toBe(true);
-  // Dragging another node moves it without choosing it.
-  const other = page.getByTestId("node-var.ami_id");
+  // Dragging another node moves it without choosing it. It has to be one that
+  // is still on screen: the leftmost ones are now behind the explorer.
+  const other = page.getByTestId("node-aws_db_instance.postgres");
   const box = (await other.boundingBox())!;
   await page.mouse.move(box.x + 60, box.y + 30);
   await page.mouse.down();
