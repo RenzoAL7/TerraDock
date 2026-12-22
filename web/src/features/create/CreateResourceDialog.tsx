@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Dialog } from "../../components/Dialog";
-import type { NewResource, Resource } from "../../lib/types";
+import type { Category, NewResource, Resource } from "../../lib/types";
+import { ResourceIcon } from "../architecture/ArchitectureCanvas";
 import {
   buildResource,
   candidates,
@@ -13,6 +14,19 @@ import {
 } from "./templates";
 
 const NEW_FILE = "\u0000nuevo";
+
+/** Same categories as the parser, so icons match the diagram. */
+const categories: Record<string, Category> = {
+  aws_vpc: "network",
+  aws_subnet: "network",
+  aws_internet_gateway: "network",
+  aws_security_group: "security",
+  aws_iam_role: "security",
+  aws_instance: "compute",
+  aws_lambda_function: "compute",
+  aws_s3_bucket: "storage",
+  aws_db_instance: "database",
+};
 
 export interface CreateTarget {
   /** Files of the project that can receive a resource (.tf only). */
@@ -162,12 +176,6 @@ export function CreateResourceDialog({
           });
         }}
       >
-        <p className="dialog-intro">
-          En un archivo existente, TerraDock añade el bloque al final sin tocar
-          el resto, y llega al disco con el autoguardado o al guardar (⌘/Ctrl +
-          S), como cualquier otro cambio. Un archivo nuevo se escribe en el
-          disco en cuanto pulsas Crear recurso.
-        </p>
         <fieldset className="create-palette">
           <legend>Tipo de recurso</legend>
           {templates.map((t) => (
@@ -178,9 +186,21 @@ export function CreateResourceDialog({
               className={t.type === template.type ? "active" : ""}
               onClick={() => choose(t)}
             >
-              <strong>{t.label}</strong>
-              <code>{t.type}</code>
-              <small>{t.description}</small>
+              <span
+                className={`resource-icon cat-${categories[t.type] ?? "other"}`}
+              >
+                <ResourceIcon
+                  resource={{
+                    type: t.type,
+                    category: categories[t.type] ?? "other",
+                  }}
+                  size={16}
+                />
+              </span>
+              <span>
+                <strong>{t.label}</strong>
+                <small>{t.description}</small>
+              </span>
             </button>
           ))}
         </fieldset>
@@ -273,7 +293,9 @@ export function CreateResourceDialog({
         ))}
         <div className="create-preview">
           <span>
-            {creatingFile ? `Nuevo archivo ${fileName}` : `Al final de ${file}`}
+            {creatingFile
+              ? `Se escribirá en el archivo nuevo ${fileName} al crear el recurso.`
+              : `Se añadirá al final de ${file}, sin tocar el resto. Se guarda como cualquier otro cambio.`}
           </span>
           <pre>
             {`resource "${template.type}" "${name}" {\n`}

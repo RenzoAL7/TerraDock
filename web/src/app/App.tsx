@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   lazy,
   Suspense,
   useCallback,
@@ -7,29 +8,28 @@ import {
   useState,
 } from "react";
 import {
-  Activity,
   ArrowUpRight,
   BookOpen,
   Check,
-  ChevronRight,
   CircleHelp,
   Code2,
   Download,
   FileCode2,
   FolderOpen,
-  GitBranch,
   History,
   Layers3,
   LayoutPanelLeft,
-  Menu,
+  Moon,
   Network,
-  PanelLeftClose,
-  RadioTower,
+  PanelLeft,
+  Plus,
   Rocket,
   Search,
   ShieldCheck,
+  Sun,
   TriangleAlert,
   X,
+  Ellipsis,
 } from "lucide-react";
 import { useOtherTabDrafts, useWorkspace } from "./useWorkspace";
 import {
@@ -50,6 +50,20 @@ import {
   ArchitectureCanvas,
   ResourceIcon,
 } from "../features/architecture/ArchitectureCanvas";
+import { AnalysisPanel } from "../features/analysis/AnalysisPanel";
+import { CommandPalette } from "../features/command/CommandPalette";
+import type { Command } from "../features/command/commands";
+import { Explorer } from "../features/explorer/Explorer";
+import { LogoMark } from "../landing/LogoMark";
+import { Splitter } from "../components/Splitter";
+import { MOD } from "../lib/platform";
+import { toggleTheme, useTheme } from "./theme";
+import {
+  insideRoot,
+  readRecent,
+  withRecent,
+  writeRecent,
+} from "./recentProjects";
 import {
   Inspector,
   parsePropertyInput,
@@ -65,6 +79,7 @@ import type { DiskBasis } from "../features/editor/ConflictDiff";
 import { Dialog } from "../components/Dialog";
 import { download } from "../lib/download";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url&no-inline";
+import editorLicensesUrl from "../features/editor/editor-licenses.txt?url&no-inline";
 import fontLicensesUrl from "../landing/font-licenses.txt?url&no-inline";
 import { ApiError, api, errorMessage, liveApi } from "../lib/api";
 import type {
@@ -81,20 +96,43 @@ const ConflictDiff = lazy(() => import("../features/editor/ConflictDiff"));
 type View = "architecture" | "code" | "split" | "analysis" | "deploy";
 const AUTOSAVE_KEY = "terradock.autosave";
 const AUTOSAVE_DELAY = 600;
+const SPLIT_KEY = "terradock.split";
+/** The two views with the diagram: alone, or with the code at its right. */
+type Home = Extract<View, "architecture" | "split">;
+const HOME_KEY = "terradock.view";
+const isWide = () => window.matchMedia("(min-width: 901px)").matches;
+/** Where a project opens: the diagram view used last, side by side at first. */
+function readHome(): Home {
+  if (!isWide()) return "architecture";
+  try {
+    return localStorage.getItem(HOME_KEY) === "architecture"
+      ? "architecture"
+      : "split";
+  } catch {
+    return "split";
+  }
+}
+const VIEWS = [
+  { id: "architecture", label: "Arquitectura", icon: Network },
+  { id: "code", label: "Código", icon: Code2 },
+  { id: "split", label: "Dividir vista", icon: LayoutPanelLeft },
+  { id: "analysis", label: "Análisis", icon: ShieldCheck },
+  { id: "deploy", label: "Emulador", icon: Rocket },
+] as const;
+function readSplit() {
+  try {
+    const value = Number(localStorage.getItem(SPLIT_KEY));
+    return value >= 25 && value <= 75 ? value : 56;
+  } catch {
+    return 56;
+  }
+}
 function readAutosave() {
   try {
     return localStorage.getItem(AUTOSAVE_KEY) !== "off";
   } catch {
     return true;
   }
-}
-/** First resource worth showing: an instance when there is one. */
-function defaultSelection(project: Project) {
-  return (
-    project.resources.find((r) => r.type === "aws_instance")?.id ??
-    project.resources[0]?.id ??
-    ""
-  );
 }
 const relativeTime = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
 /** "hace 5 minutos", "ayer"… for a past timestamp. */
@@ -123,7 +161,17 @@ function without<T>(items: Record<string, T>, key: string) {
 export default function App() {
   const { project, session, error, setError, busy, connected, perform } =
     useWorkspace();
-  const [view, setView] = useState<View>("architecture");
+  const [home, setHome] = useState(readHome);
+  const [view, setView] = useState<View>(home);
+  useEffect(() => {
+    if (view !== "architecture" && view !== "split") return;
+    setHome(view);
+    try {
+      localStorage.setItem(HOME_KEY, view);
+    } catch {
+      /* preference is optional */
+    }
+  }, [view]);
   const [selected, setSelected] = useState("");
   const [filePath, setFilePath] = useState("main.tf");
   const [line, setLine] = useState(1);
@@ -133,14 +181,23 @@ export default function App() {
   const [focus, setFocus] = useState({ id: "", n: 0 });
   const focusOn = (id: string) => setFocus((f) => ({ id, n: f.n + 1 }));
   const [query, setQuery] = useState("");
-  const [sidebar, setSidebar] = useState(
-    () => window.matchMedia("(min-width: 901px)").matches,
-  );
+  // Side by side, the diagram and the code need the whole width: the explorer
+  // starts hidden there, and each layout remembers its own.
+  const [sidebars, setSidebars] = useState(() => ({
+    split: false,
+    other: isWide(),
+  }));
+  const layout = view === "split" ? "split" : "other";
+  const sidebar = sidebars[layout];
   const [folder, setFolder] = useState(false),
     [examples, setExamples] = useState(false),
     [help, setHelp] = useState(false),
     [creating, setCreating] = useState(false),
-    [creatingDraft, setCreatingDraft] = useState(false);
+    [creatingDraft, setCreatingDraft] = useState(false),
+    [palette, setPalette] = useState(false);
+  const theme = useTheme();
+  const [split, setSplit] = useState(readSplit);
+  const [recent, setRecent] = useState(readRecent);
   // The create dialog shows its own failures; the app-wide banner stays free.
   const [createError, setCreateError] = useState("");
   const [created, setCreated] = useState<Created | null>(null);
@@ -157,7 +214,6 @@ export default function App() {
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [cleared, setCleared] = useState("");
   const [autosave, setAutosave] = useState(readAutosave);
-  const searchRef = useRef<HTMLInputElement>(null);
   const hasUnsaved =
     Object.keys(drafts).length > 0 || Object.keys(properties).length > 0;
   // Saved files + unsaved drafts, re-analyzed as you type.
@@ -376,15 +432,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [live]);
 
-  // On wide screens, select a resource of whatever project the server opened.
-  const initialSelection = useRef(false);
-  useEffect(() => {
-    if (!project || initialSelection.current) return;
-    initialSelection.current = true;
-    if (window.matchMedia("(min-width: 901px)").matches)
-      setSelected((current) => current || defaultSelection(project));
-  }, [project]);
-
   // Inspector text is dropped once the live view reflects it.
   useEffect(() => {
     if (!project || !live || live.pending) return;
@@ -424,29 +471,75 @@ export default function App() {
     const before = (e: BeforeUnloadEvent) => {
       if (hasUnsaved) e.preventDefault();
     };
-    const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setSidebar(true);
-        searchRef.current?.focus();
-      }
-    };
     window.addEventListener("beforeunload", before);
-    window.addEventListener("keydown", key);
-    return () => {
-      window.removeEventListener("beforeunload", before);
-      window.removeEventListener("keydown", key);
-    };
+    return () => window.removeEventListener("beforeunload", before);
   }, [hasUnsaved]);
+  const ready = !!project && !!session && !!live;
+  useEffect(() => {
+    if (!ready) return;
+    const key = (e: KeyboardEvent) => {
+      // A dialog keeps the keyboard to itself.
+      if (document.querySelector("dialog[open]")) return;
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        setPalette(true);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (
+        target.closest(
+          "input, textarea, select, [contenteditable], .monaco-editor",
+        )
+      )
+        return;
+      const next = VIEWS[Number(e.key) - 1];
+      if (next) setView(next.id);
+      else if (e.key.toLowerCase() === "n") {
+        setCreateError("");
+        setCreating(true);
+      } else if (e.key === "?") {
+        setCleared("");
+        setHelp(true);
+      } else return;
+      e.preventDefault();
+    };
+    // Capture: the code editor would otherwise take ⌘/Ctrl + K for itself.
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [ready]);
+  // Local folders opened here, whatever opened them, are offered again later.
+  const localPath = project?.mode === "local" ? project.path : "";
+  const localName = project?.name ?? "";
+  useEffect(() => {
+    if (!localPath) return;
+    setRecent((current) => {
+      const next = withRecent(current, { name: localName, path: localPath });
+      writeRecent(next);
+      return next;
+    });
+  }, [localPath, localName]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(SPLIT_KEY, String(split));
+    } catch {
+      /* preference is optional */
+    }
+  }, [split]);
 
   if (!project || !session || !live)
     return (
-      <div className="startup">
-        <div className="brand-mark">
-          <Layers3 />
-        </div>
+      <div className="startup" aria-busy={!error}>
+        <LogoMark size={56} />
         <h1>TerraDock</h1>
-        <p>{error || "Preparando tu espacio de infraestructura…"}</p>
+        <p role={error ? "alert" : "status"}>
+          {error || "Abriendo tu proyecto…"}
+        </p>
         {error && (
           <button
             className="button-primary"
@@ -522,9 +615,6 @@ export default function App() {
       setReveal((n) => n + 1);
     }
   };
-  const visibleResources = live.resources.filter((r) =>
-    `${r.id} ${r.label} ${r.file}`.toLowerCase().includes(query.toLowerCase()),
-  );
   const code = (path: string, targetLine = 1) => {
     setFilePath(path);
     setLine(targetLine);
@@ -694,15 +784,45 @@ export default function App() {
     setPlaceId("");
     setDrafts({});
     setProperties({});
-    setSelected(defaultSelection(next));
+    setSelected("");
     setFilePath(
       next.files.find((f) => f.path === "main.tf")?.path ??
         next.files[0]?.path ??
         "",
     );
     setQuery("");
-    setView("architecture");
+    setView(home);
   };
+  const openFolder = async (path: string) => {
+    const next = await perform(() => api.open(path));
+    if (!next) {
+      // Moved or deleted: stop offering it.
+      setRecent((current) => {
+        const kept = current.filter((r) => r.path !== path);
+        writeRecent(kept);
+        return kept;
+      });
+      return;
+    }
+    adopt(next);
+    setFolder(false);
+  };
+  /** Show a resource on the diagram, from wherever the user is. */
+  const openResource = (id: string) => {
+    selectResource(id);
+    if (view !== "architecture" && view !== "split") setView(home);
+  };
+  const startCreate = () => {
+    setCreateError("");
+    setCreating(true);
+  };
+  const openHelp = () => {
+    setCleared("");
+    setHelp(true);
+  };
+  const reachable = recent.filter(
+    (r) => insideRoot(r.path, session.root) && r.path !== localPath,
+  );
   const template = async (name: string) => {
     const next = await perform(() => api.demo(name));
     if (next) {
@@ -710,6 +830,84 @@ export default function App() {
       setExamples(false);
     }
   };
+  // Built only while the palette is open.
+  const commands = (): Command[] => [
+    ...VIEWS.map((v, i) => ({
+      id: `view-${v.id}`,
+      group: "Acciones" as const,
+      label: `Ir a ${v.label}`,
+      shortcut: String(i + 1),
+      icon: <v.icon size={16} />,
+      run: () => setView(v.id),
+    })),
+    {
+      id: "create",
+      group: "Acciones",
+      label: "Crear recurso",
+      keywords: "nuevo añadir agregar",
+      shortcut: "N",
+      icon: <Plus size={16} />,
+      run: startCreate,
+    },
+    {
+      id: "open",
+      group: "Acciones",
+      label: "Abrir carpeta",
+      keywords: "proyecto",
+      icon: <FolderOpen size={16} />,
+      run: () => switchWorkspace(() => setFolder(true)),
+    },
+    {
+      id: "examples",
+      group: "Acciones",
+      label: "Ver ejemplos",
+      icon: <BookOpen size={16} />,
+      run: () => setExamples(true),
+    },
+    {
+      id: "theme",
+      group: "Acciones",
+      label: theme === "dark" ? "Usar tema claro" : "Usar tema oscuro",
+      keywords: "apariencia color modo",
+      icon: theme === "dark" ? <Sun size={16} /> : <Moon size={16} />,
+      run: toggleTheme,
+    },
+    {
+      id: "help",
+      group: "Acciones",
+      label: "Ayuda y atajos",
+      shortcut: "?",
+      icon: <CircleHelp size={16} />,
+      run: openHelp,
+    },
+    ...reachable.map((r) => ({
+      id: `recent-${r.path}`,
+      group: "Recientes" as const,
+      label: r.name,
+      detail: r.path,
+      icon: <FolderOpen size={16} />,
+      run: () => switchWorkspace(() => void openFolder(r.path)),
+    })),
+    ...project.files.map((f) => ({
+      id: `file-${f.path}`,
+      group: "Archivos" as const,
+      label: f.path,
+      icon: <FileCode2 size={16} />,
+      run: () => code(f.path),
+    })),
+    ...live.resources.map((r) => ({
+      id: `resource-${r.id}`,
+      group: "Recursos" as const,
+      label: r.label || r.name,
+      detail: r.id,
+      icon: (
+        <span className={`cat-${r.category}`}>
+          <ResourceIcon resource={r} size={16} />
+        </span>
+      ),
+      run: () => openResource(r.id),
+    })),
+  ];
   const saveFile = () => {
     if (file && draft && !conflict) void saveDraft(file.path);
   };
@@ -734,8 +932,8 @@ export default function App() {
       {file ? (
         <>
           <div className="editor-toolbar">
-            <span className="sync-state">
-              <RadioTower size={11} />
+            <span className={`sync-state ${draft ? "is-draft" : ""}`}>
+              <i />
               {readOnlyFile
                 ? "Solo lectura · TerraDock no interpreta .tf.json"
                 : waitingSaves.includes(file.path)
@@ -756,7 +954,7 @@ export default function App() {
                   download(file.path, draft?.content ?? file.content)
                 }
               >
-                <Download size={14} />
+                <Download size={15} />
               </button>
               {draft && (
                 <button onClick={() => discardDraft(file.path)}>
@@ -870,86 +1068,84 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">
-            <Layers3 size={22} />
-          </span>
-          <strong>TerraDock</strong>
-          <span className="brand-version">preview</span>
-        </div>
-        <div className="top-divider" />
-        <span className="top-project">
-          <FolderOpen size={15} />
-          {project.name}
-        </span>
-        <span className="local-badge">
-          <span />
-          {project.mode === "demo" ? "Ejemplo · en memoria" : "Carpeta local"}
-        </span>
-        <div className="top-actions">
-          <button onClick={() => setExamples(true)}>
-            <BookOpen size={15} />
-            <span>Ejemplos</span>
-          </button>
-          <button
-            className="open-folder"
-            onClick={() => switchWorkspace(() => setFolder(true))}
-          >
-            <FolderOpen size={16} />
-            Abrir carpeta
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Ayuda"
-            onClick={() => {
-              setCleared("");
-              setHelp(true);
-            }}
-          >
-            <CircleHelp size={19} />
-          </button>
-        </div>
-      </header>
-      <div className="workspace-toolbar">
         <button
           className="icon-button sidebar-toggle"
           aria-label={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
-          onClick={() => setSidebar(!sidebar)}
+          title={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
+          aria-expanded={sidebar}
+          onClick={() => setSidebars({ ...sidebars, [layout]: !sidebar })}
         >
-          {sidebar ? <PanelLeftClose size={18} /> : <Menu size={18} />}
+          <PanelLeft size={18} />
         </button>
-        <div className="breadcrumbs">
-          <span>Workspace</span>
-          <ChevronRight size={13} />
-          <strong>
-            {project.mode === "demo"
-              ? "AWS · aplicación de ejemplo"
-              : project.name}
-          </strong>
+        <span className="brand">
+          <LogoMark size={24} />
+          <strong>TerraDock</strong>
+        </span>
+        <div className="top-project">
+          <h1 title={project.path || project.name}>{project.name}</h1>
+          {project.mode === "demo" && <span>Ejemplo en memoria</span>}
         </div>
         <nav className="view-tabs" aria-label="Vista del proyecto">
-          {(
-            [
-              { id: "architecture", label: "Arquitectura", icon: Network },
-              { id: "code", label: "Código", icon: Code2 },
-              { id: "split", label: "Dividir vista", icon: LayoutPanelLeft },
-              { id: "analysis", label: "Análisis", icon: ShieldCheck },
-              { id: "deploy", label: "Emulador", icon: Rocket },
-            ] as const
-          ).map((v) => (
+          {VIEWS.map((v, i) => (
             <button
               key={v.id}
               className={view === v.id ? "active" : ""}
               aria-pressed={view === v.id}
+              title={`${v.label} (${i + 1})`}
               onClick={() => setView(v.id)}
             >
-              <v.icon size={15} />
               <span>{v.label}</span>
-              {v.id === "analysis" && issues > 0 && <small>{issues}</small>}
+              {v.id === "analysis" && issues > 0 && (
+                <small className={live.valid ? "" : "is-error"}>{issues}</small>
+              )}
             </button>
           ))}
         </nav>
-      </div>
+        <div className="top-actions">
+          <button
+            className="icon-button"
+            aria-label="Buscar y ejecutar"
+            aria-keyshortcuts="Meta+K Control+K"
+            title={`Buscar (${MOD} K)`}
+            onClick={() => setPalette(true)}
+          >
+            <Search size={18} />
+          </button>
+          <button
+            className="top-button open-folder"
+            onClick={() => switchWorkspace(() => setFolder(true))}
+          >
+            <FolderOpen size={16} />
+            <span>Abrir carpeta</span>
+          </button>
+          <button
+            className="icon-button"
+            aria-label="Más opciones"
+            title="Más opciones"
+            popoverTarget="more-menu"
+          >
+            <Ellipsis size={18} />
+          </button>
+          {/* A native popover: Escape and a click outside close it. */}
+          <div
+            id="more-menu"
+            className="more-menu"
+            popover="auto"
+            onClick={(event) => event.currentTarget.hidePopover()}
+          >
+            <button onClick={() => setExamples(true)}>
+              <BookOpen size={16} /> Ejemplos
+            </button>
+            <button onClick={toggleTheme}>
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              {theme === "dark" ? "Usar tema claro" : "Usar tema oscuro"}
+            </button>
+            <button onClick={openHelp}>
+              <CircleHelp size={16} /> Ayuda
+            </button>
+          </div>
+        </div>
+      </header>
       {error && !folder && (
         <div className="global-message" role="alert">
           <TriangleAlert size={16} />
@@ -1055,141 +1251,38 @@ export default function App() {
           );
         })}
       <div
-        className={`workspace ${sidebar ? "" : "sidebar-hidden"} ${resource && (view === "architecture" || view === "split") ? "with-inspector" : ""}`}
+        className={`workspace ${sidebar ? "" : "sidebar-hidden"} ${resource && view === "architecture" ? "with-inspector" : ""}`}
       >
         {sidebar && (
-          <aside className="explorer">
-            <div className="panel-heading">
-              <span>EXPLORADOR</span>
-              <span className="count-badge">{live.resources.length}</span>
-            </div>
-            <div className="search-field">
-              <Search size={15} />
-              <input
-                ref={searchRef}
-                aria-label="Buscar recursos"
-                placeholder="Buscar recursos…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <kbd>⌘ K</kbd>
-            </div>
-            <div className="explorer-project">
-              <ChevronRight size={13} />
-              <FolderOpen size={16} />
-              <strong>{project.name}</strong>
-            </div>
-            <div className="explorer-scroll">
-              <div className="section-caption">
-                RECURSOS <span>{visibleResources.length}</span>
-              </div>
-              {visibleResources.map((r) => (
-                <button
-                  data-testid={`resource-${r.id}`}
-                  key={r.id}
-                  className={`explorer-resource ${selected === r.id ? "active" : ""}`}
-                  title={r.id}
-                  onClick={() => {
-                    selectResource(r.id);
-                    if (
-                      view === "code" ||
-                      view === "analysis" ||
-                      view === "deploy"
-                    )
-                      setView("architecture");
-                  }}
-                >
-                  <span className={`tree-icon ${r.category}`}>
-                    <ResourceIcon resource={r} size={17} />
-                  </span>
-                  <span>
-                    <strong>{r.label || r.name}</strong>
-                    <small>{r.type.replace("aws_", "")}</small>
-                  </span>
-                  {selected === r.id && <i />}
-                </button>
-              ))}
-              {!visibleResources.length && (
-                <p className="search-empty">No se encontraron recursos.</p>
-              )}
-              <div className="section-caption files-caption">
-                ARCHIVOS <span>{project.files.length}</span>
-              </div>
-              {project.files.map((f) => (
-                <button
-                  className="explorer-file"
-                  key={f.path}
-                  onClick={() => code(f.path)}
-                >
-                  <FileCode2 size={15} />
-                  <span>{f.path}</span>
-                  {drafts[f.path] && <i className="draft-dot" />}
-                </button>
-              ))}
-            </div>
-            <div className="explorer-foot">
-              <ShieldCheck size={17} />
-              <div>
-                <strong>Tu infraestructura, en tu equipo</strong>
-                <span>Sin cuentas. Sin subir archivos.</span>
-              </div>
-            </div>
-          </aside>
+          <Explorer
+            resources={live.resources}
+            // With the diagram alone on screen, the files are one view away.
+            files={view === "code" || view === "split" ? project.files : []}
+            selected={selected}
+            activeFile={file?.path ?? ""}
+            draftFiles={new Set(Object.keys(drafts))}
+            query={query}
+            onQuery={setQuery}
+            onResource={openResource}
+            onFile={(path) => code(path)}
+          />
         )}
         <main className={`main-panel view-${view}`}>
-          {view !== "code" && view !== "deploy" && (
-            <div className="canvas-heading">
-              <div>
-                <span className="eyebrow">
-                  {view === "analysis"
-                    ? "LECTURA ESTÁTICA"
-                    : "MAPA DE INFRAESTRUCTURA"}
-                </span>
-                <h1>
-                  {view === "analysis"
-                    ? "Entiende lo que declaraste"
-                    : project.mode === "demo"
-                      ? "Una vista de tu arquitectura"
-                      : project.name}
-                </h1>
-                <p>
-                  {view === "analysis"
-                    ? "Hallazgos con evidencia en tus archivos Terraform."
-                    : "Explora las conexiones. Selecciona un recurso para ver sus propiedades."}
-                </p>
-              </div>
-              <span className="heading-badges">
-                {live.live && (
-                  <span
-                    className={`live-badge ${live.pending ? "pending" : ""}`}
-                  >
-                    <RadioTower size={13} /> En vivo
-                  </span>
-                )}
-                <span
-                  className={`syntax-status ${live.valid ? "" : "invalid"}`}
-                >
-                  {live.valid ? (
-                    <Check size={14} />
-                  ) : (
-                    <TriangleAlert size={14} />
-                  )}
-                  {live.valid ? "HCL válido" : "Revisar HCL"}
-                </span>
-              </span>
-            </div>
-          )}
           {!live.valid && view !== "analysis" && view !== "deploy" && (
             <button
               className="syntax-banner"
               onClick={() => setView("analysis")}
             >
-              <TriangleAlert size={15} /> El gráfico conserva la última
-              configuración válida. Ver errores <ArrowUpRight size={14} />
+              <TriangleAlert size={15} /> Hay errores de HCL. El diagrama
+              conserva la última versión válida.
+              <span>
+                Ver errores <ArrowUpRight size={14} />
+              </span>
             </button>
           )}
           <div
             className={`view-content ${view === "split" ? "split-content" : ""}`}
+            style={{ "--split": split } as CSSProperties}
           >
             {(view === "architecture" || view === "split") && (
               <ArchitectureCanvas
@@ -1212,10 +1305,14 @@ export default function App() {
                       ).length
                     : 0
                 }
-                onCreate={() => {
-                  setCreateError("");
-                  setCreating(true);
-                }}
+                onCreate={startCreate}
+              />
+            )}
+            {view === "split" && (
+              <Splitter
+                label="Tamaño del diagrama"
+                value={split}
+                onChange={setSplit}
               />
             )}
             {(view === "code" || view === "split") && editor}
@@ -1235,104 +1332,30 @@ export default function App() {
                 onRun={(action, variables) => void floci.run(action, variables)}
                 onCancel={() => void floci.cancel()}
                 onSelectEmulator={(id) => void floci.selectEmulator(id)}
+                resources={live.resources}
+                onSelect={openResource}
               />
             )}
             {view === "analysis" && (
-              <div className="analysis-content">
-                <div className="analysis-summary">
-                  <div>
-                    <span>{live.resources.length}</span>
-                    <p>Recursos declarados</p>
-                  </div>
-                  <div>
-                    <span>{live.edges.length}</span>
-                    <p>Referencias detectadas</p>
-                  </div>
-                  <div>
-                    <span>
-                      {
-                        live.diagnostics.filter((d) => d.severity === "error")
-                          .length
-                      }
-                    </span>
-                    <p>Errores de sintaxis</p>
-                  </div>
-                  <div>
-                    <span>{live.findings.length}</span>
-                    <p>Hallazgos estáticos</p>
-                  </div>
-                </div>
-                <p className="analysis-note">
-                  Se revisan sintaxis, referencias directas, CIDR de subredes y
-                  reglas SSH literales. Esto no verifica el estado desplegado ni
-                  reemplaza una auditoría de seguridad.
-                </p>
-                {live.diagnostics.map((d, i) => (
-                  <article
-                    className={`finding ${d.severity}`}
-                    key={`${d.file}:${i}`}
-                  >
-                    <TriangleAlert size={21} />
-                    <div>
-                      <span className="eyebrow">
-                        {d.severity === "error"
-                          ? "ERROR DE HCL"
-                          : "ALCANCE DEL ANÁLISIS"}
-                      </span>
-                      <h3>{d.message}</h3>
-                      <button
-                        className="text-link"
-                        onClick={() => code(d.file, d.line)}
-                      >
-                        {d.file}:{d.line}
-                        <ArrowUpRight size={14} />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-                {live.findings.map((f) => (
-                  <article className="finding warning" key={f.id}>
-                    <ShieldCheck size={22} />
-                    <div>
-                      <span className="eyebrow">
-                        {f.severity === "warning"
-                          ? "REVISAR CONFIGURACIÓN"
-                          : "INFORMACIÓN"}
-                      </span>
-                      <h3>{f.title}</h3>
-                      <p>{f.detail}</p>
-                      <button
-                        className="text-link"
-                        onClick={() => code(f.file, f.line)}
-                      >
-                        {f.file}:{f.line}
-                        <ArrowUpRight size={14} />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-                {!issues && (
-                  <div className="empty-state">
-                    <ShieldCheck size={35} />
-                    <h2>Sin hallazgos en las reglas disponibles</h2>
-                    <p>
-                      La configuración pasó las comprobaciones estáticas de esta
-                      demo.
-                    </p>
-                  </div>
-                )}
-              </div>
+              <AnalysisPanel
+                resources={live.resources}
+                edges={live.edges}
+                diagnostics={live.diagnostics}
+                findings={live.findings}
+                onCode={code}
+                onSelect={openResource}
+              />
             )}
           </div>
         </main>
-        {resource && (view === "architecture" || view === "split") && (
+        {/* Side by side, the chosen block is already in the editor. */}
+        {resource && view === "architecture" && (
           <Inspector
             resource={resource}
             project={project}
             resources={live.resources}
             valid={live.valid}
             drafts={properties}
-            syncNote={syncNote}
             onDraft={(key, next) =>
               setProperties((current) =>
                 next ? { ...current, [key]: next } : without(current, key),
@@ -1346,25 +1369,25 @@ export default function App() {
         )}
       </div>
       <footer className="statusbar">
-        <span className={`connection-state ${connected ? "connected" : ""}`}>
-          <i />
-          {connected ? "Servidor local conectado" : "Reconectando al servidor…"}
-        </span>
-        <span className="footer-project">
-          <GitBranch size={12} />
-          {project.mode === "demo" ? "Ejemplo editable" : "Archivos locales"}
-        </span>
-        <span className="status-spacer" />
-        <span className="live-status" data-testid="sync-status">
-          <RadioTower size={11} />
+        {!connected && (
+          <span className="connection-state">
+            <i />
+            Reconectando al servidor…
+          </span>
+        )}
+        <span
+          className={`live-status ${conflictCount || (hasUnsaved && !live.valid) ? "is-warning" : hasUnsaved ? "is-draft" : ""}`}
+          data-testid="sync-status"
+        >
           {syncNote}
         </span>
-        <span>{live.resources.length} recursos</span>
-        <span>{project.files.length} archivos</span>
-        <span className="hcl-status">
-          HCL <Activity size={12} />
-        </span>
       </footer>
+      {palette && (
+        <CommandPalette
+          commands={commands()}
+          onClose={() => setPalette(false)}
+        />
+      )}
       {folder && (
         <FolderPicker
           root={session.root}
@@ -1375,13 +1398,8 @@ export default function App() {
             setFolder(false);
             setError("");
           }}
-          onOpen={async (path) => {
-            const next = await perform(() => api.open(path));
-            if (next) {
-              adopt(next);
-              setFolder(false);
-            }
-          }}
+          recent={reachable}
+          onOpen={openFolder}
         />
       )}
       {creating && (
@@ -1452,46 +1470,55 @@ export default function App() {
         >
           <div className="help-content">
             <p>
-              TerraDock lee los archivos <code>.tf</code> de una carpeta y
-              convierte las declaraciones en un mapa navegable.
+              TerraDock lee los archivos <code>.tf</code> de una carpeta y los
+              muestra como un diagrama. Lo que cambias en el código aparece en
+              el diagrama, y lo que cambias en el inspector se escribe en el
+              código. Muestra lo que declaran tus archivos, no lo que existe en
+              tu cuenta de AWS.
             </p>
-            <ol>
-              <li>
-                <strong>Explora</strong> el ejemplo o abre una carpeta dentro de
-                la raíz permitida.
-              </li>
-              <li>
-                <strong>Selecciona un recurso</strong> para editar literales
-                compatibles. Las expresiones se conservan en el editor.
-              </li>
-              <li>
-                <strong>Edita en cualquier lado</strong>: lo que escribes en el
-                código se ve al instante en el diagrama y lo que cambias en el
-                inspector aparece en el código. Con el autoguardado activo, los
-                cambios válidos llegan al archivo; los cambios externos se
-                detectan al momento.
-              </li>
-              <li>
-                <strong>Despliega en local</strong> desde la pestaña Emulador:
-                plan, aplicar y destruir contra Floci o contra AWS Emulator, el
-                emulador oficial de AWS (experimental).
-              </li>
-            </ol>
+            <h3>Atajos de teclado</h3>
+            <dl className="shortcut-list">
+              {(
+                [
+                  [`${MOD} K`, "Buscar un recurso, un archivo o una acción"],
+                  ["1 – 5", "Cambiar de vista"],
+                  ["N", "Crear un recurso"],
+                  [`${MOD} S`, "Guardar el archivo abierto en el editor"],
+                  ["?", "Abrir esta ayuda"],
+                ] as const
+              ).map(([keys, action]) => (
+                <div key={keys}>
+                  <dt>
+                    <kbd>{keys}</kbd>
+                  </dt>
+                  <dd>{action}</dd>
+                </div>
+              ))}
+            </dl>
+            <h3>Qué se puede editar</h3>
             <p>
-              Todo se sirve desde tu equipo. Abrir una carpeta, analizar y
-              editar no ejecutan Terraform ni contactan proveedores cloud ni
-              emuladores. Los módulos se muestran sin expandir y{" "}
-              <code>count</code>/<code>for_each</code> no se evalúan.
+              El inspector edita valores literales. Las referencias y
+              expresiones se conservan y se editan en el código. Con el
+              autoguardado activo, los cambios válidos llegan al archivo, y los
+              cambios hechos en otro editor aparecen al momento.
+            </p>
+            <h3>Qué se ejecuta en tu equipo</h3>
+            <p>
+              Abrir una carpeta, analizar y editar no ejecutan Terraform ni
+              contactan proveedores cloud ni emuladores. Los módulos se muestran
+              sin expandir y <code>count</code>/<code>for_each</code> no se
+              evalúan.
             </p>
             <p>
               Solo la pestaña Emulador, mientras está abierta o hay una
               operación en curso, consulta el emulador local y la versión de
               Terraform. Plan, aplicar, destruir y Leer estado ejecutan
-              Terraform contra el emulador: <code>terraform init</code> descarga
-              providers la primera vez en cada proyecto, e Iniciar puede
-              descargar la imagen Docker del emulador si falta.
+              Terraform contra Floci o AWS Emulator: <code>terraform init</code>{" "}
+              descarga providers la primera vez en cada proyecto, e Iniciar
+              puede descargar la imagen Docker del emulador si falta.
             </p>
-            <p className="root-note">
+            <h3>Borradores</h3>
+            <p>
               Una instancia del servidor comparte el proyecto entre sus
               pestañas. Los borradores sin guardar se conservan en este
               navegador: al volver a abrir el proyecto puedes restaurarlos. Se
@@ -1525,9 +1552,14 @@ export default function App() {
               mientras la tengas abierta.
             </p>
             <p className="field-note help-licenses">
+              {session.version && <>TerraDock {session.version}. </>}
               Avisos de terceros incluidos:{" "}
               <a href={layoutLicensesUrl} target="_blank" rel="noreferrer">
                 licencias del ordenado del diagrama (dagre, graphlib)
+              </a>
+              ,{" "}
+              <a href={editorLicensesUrl} target="_blank" rel="noreferrer">
+                licencias del editor (Monaco, Codicons)
               </a>{" "}
               y{" "}
               <a href={fontLicensesUrl} target="_blank" rel="noreferrer">

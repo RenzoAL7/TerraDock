@@ -4,22 +4,27 @@ import {
   ArrowRight,
   Folder,
   FolderOpen,
+  History,
   Loader2,
 } from "lucide-react";
 import { Dialog } from "../../components/Dialog";
 import { api, errorMessage } from "../../lib/api";
 import type { Directory } from "../../lib/types";
+import type { RecentProject } from "../../app/recentProjects";
 
 export function FolderPicker({
   root,
   busy,
   error,
+  recent,
   onClose,
   onOpen,
 }: {
   root: string;
   busy: boolean;
   error: string;
+  /** Folders opened before, all inside `root`. */
+  recent: RecentProject[];
   onClose: () => void;
   onOpen: (path: string) => Promise<void>;
 }) {
@@ -58,6 +63,24 @@ export function FolderPicker({
         Selecciona la carpeta que contiene tus archivos <code>.tf</code>. Los
         cambios se guardarán en sus archivos originales.
       </p>
+      {recent.length > 0 && (
+        <div className="recent-list">
+          <h3>
+            <History size={14} /> Recientes
+          </h3>
+          {recent.map((r) => (
+            <button
+              key={r.path}
+              disabled={busy}
+              title={r.path}
+              onClick={() => void onOpen(r.path)}
+            >
+              <strong>{r.name}</strong>
+              <code>{r.path}</code>
+            </button>
+          ))}
+        </div>
+      )}
       <form
         className="folder-path"
         onSubmit={(e) => {
@@ -101,7 +124,7 @@ export function FolderPicker({
         {!loading &&
           listing?.entries.map((entry) => (
             <button key={entry.path} onClick={() => void navigate(entry.path)}>
-              <Folder size={20} />
+              <Folder size={18} />
               <span>{entry.name}</span>
               {entry.hasTerraform && <small>Terraform</small>}
               <ArrowRight size={16} />

@@ -6,7 +6,7 @@
 
 TerraDock es un editor visual de Terraform que corre en tu equipo. Abres una carpeta con archivos `.tf` y ves sus recursos como un diagrama. Lo que cambias en el código aparece en el diagrama al instante, y lo que cambias en el diagrama se escribe en el código.
 
-![TerraDock con el explorador de recursos, el diagrama de arquitectura y el inspector de propiedades](docs/screenshots/workspace.png)
+![TerraDock con el diagrama de arquitectura a la izquierda y el código Terraform a la derecha](docs/screenshots/workspace.png)
 
 > Proyecto en desarrollo. Revisa el [alcance y los límites](docs/limitations.md) antes de usarlo con un proyecto real.
 
@@ -56,6 +56,9 @@ TerraDock solo puede abrir la carpeta elegida y escucha solo en `127.0.0.1`. Tus
 - **Editar en ambos sentidos, en tiempo real.** El código, el inspector y cualquier otro editor (VS Code, vim…) actualizan el diagrama al instante, también con cientos de recursos ([mediciones](docs/performance.md)).
 - **Crear recursos desde el diagrama** con los tipos AWS más comunes y sus atributos obligatorios. **Deshacer** lo quita.
 - **Un diagrama que no se descoloca.** Se ordena por capas al abrir; mientras editas, nada cambia de sitio. **Ordenar** lo reordena cuando quieras.
+- **Encontrar todo desde el teclado.** `⌘K` (`Ctrl+K` en Windows y Linux) busca recursos, archivos y acciones; `1`–`5` cambian de vista, `N` crea un recurso y `?` abre la ayuda.
+- **Diagrama y código lado a lado.** Haz clic en un recurso y su bloque se marca en el código. El reparto es ajustable.
+- **Tema oscuro o claro** y acceso directo a tus proyectos recientes.
 - **Exportar** el diagrama completo como SVG o PNG.
 - **Guardar sin pensar.** El autoguardado solo escribe HCL válido, detecta cambios hechos por otros programas y conserva tus borradores al cerrar la pestaña.
 - **Ver errores** de sintaxis en el editor, mientras el diagrama mantiene la última versión válida.

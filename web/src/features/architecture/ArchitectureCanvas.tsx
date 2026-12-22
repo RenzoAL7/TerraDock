@@ -11,6 +11,7 @@ import {
   useNodesState,
   useReactFlow,
   type Edge,
+  type NodeChange,
   type NodeProps,
 } from "@xyflow/react";
 import {
@@ -78,7 +79,7 @@ export function ResourceIcon({
   resource,
   size = 20,
 }: {
-  resource: Resource;
+  resource: Pick<Resource, "type" | "category">;
   size?: number;
 }) {
   const { Icon } = iconFor(resource);
@@ -98,7 +99,7 @@ function RepeatMark({ resource }: { resource: Resource }) {
 
 function ResourceCard({ data }: NodeProps<ResourceNode>) {
   const r = data.resource;
-  const icon = iconFor(r);
+  const detail = cardDetail(r);
   return (
     <div
       className={`resource-node ${r.category} ${data.muted ? "is-muted" : ""} ${data.updated ? "is-updated" : ""}`}
@@ -106,19 +107,15 @@ function ResourceCard({ data }: NodeProps<ResourceNode>) {
     >
       <Handle type="target" position={Position.Top} />
       <div className="node-heading">
-        <span
-          className="resource-icon"
-          style={{ color: icon.color, background: icon.background }}
-        >
-          <ResourceIcon resource={r} />
+        <span className={`resource-icon cat-${r.category}`}>
+          <ResourceIcon resource={r} size={16} />
         </span>
         <span className="node-kind">{shortType(r.type)}</span>
         <RepeatMark resource={r} />
         <NodeMark mark={data.mark as DeployMark | undefined} />
-        {!data.mark && <span className="node-dot" />}
       </div>
       <strong title={r.id}>{r.label || r.name}</strong>
-      <span className="node-detail">{cardDetail(r)}</span>
+      {detail !== r.file && <span className="node-detail">{detail}</span>}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );
@@ -146,15 +143,19 @@ function ScopeCard({ data }: NodeProps<ResourceNode>) {
         <span>{cidr}</span>
         <span>{detail}</span>
       </div>
-      {!data.childCount && (
-        <span className="empty-scope">Sin recursos asociados</span>
-      )}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );
 }
 
 const nodeTypes = { resource: ResourceCard, scope: ScopeCard };
+/** Room for the controls over the canvas; a small diagram is not blown up. */
+const FIT = {
+  padding: { top: "60px", bottom: "72px", x: "28px" },
+  maxZoom: 1.1,
+} as const;
+/** Smaller diagrams fit on screen, so a map of them adds nothing. */
+const MAP_FROM = 40;
 interface Props {
   resources: Resource[];
   edges: ResourceEdge[];
@@ -210,10 +211,25 @@ function Graph({
     zoomOut,
     getInternalNode,
     getZoom,
+    getViewport,
+    setViewport,
     setCenter,
     getNodes,
     getEdges,
   } = useReactFlow<ResourceNode>();
+  // The app decides which node is chosen (the one in the inspector). React Flow
+  // would unselect it as soon as another one is dragged.
+  const changeNodes = useCallback(
+    (changes: NodeChange<ResourceNode>[]) =>
+      onNodesChange(
+        changes.map((change) =>
+          change.type === "select" && change.id === selected
+            ? { ...change, selected: true }
+            : change,
+        ),
+      ),
+    [onNodesChange, selected],
+  );
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState("");
   const [exportError, setExportError] = useState("");
@@ -270,6 +286,26 @@ function Graph({
     }, 60);
     return () => clearTimeout(timer);
   }, [focusN, focusId, getInternalNode, getZoom, setCenter]);
+  // Choosing a node opens the inspector over the right of the canvas: bring
+  // the node back if it was left underneath.
+  const surface = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selected || selected === focusId) return;
+    const timer = window.setTimeout(() => {
+      const node = getInternalNode(selected);
+      if (!node || !surface.current) return;
+      const { x, y, zoom } = getViewport();
+      const left = node.internals.positionAbsolute.x * zoom + x;
+      const right = left + (node.measured.width ?? 214) * zoom;
+      const hidden = right + 16 - surface.current.clientWidth;
+      if (hidden > 0)
+        void setViewport(
+          { x: x - Math.min(hidden, Math.max(left - 16, 0)), y, zoom },
+          { duration: 200 },
+        );
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [selected, focusId, getInternalNode, getViewport, setViewport]);
   // Flash nodes whose declaration changed, so live edits are easy to follow.
   const signatures = useRef<Map<string, string> | null>(null);
   const [updated, setUpdated] = useState<Set<string>>(new Set());
@@ -305,25 +341,23 @@ function Graph({
   );
   // Reusing the previous node object when nothing visible changed and it did
   // not move lets React Flow skip re-rendering it, which keeps large diagrams
-  // responsive while typing.
-  const nodeKeys = useRef(new Map<string, string>());
+  // responsive while typing. The key travels in the node: this runs inside a
+  // state update, which React may repeat, so it must not write anywhere else.
   const reuse = useCallback(
     (previous: ResourceNode[], placed: ResourceNode[]) => {
       const byId = new Map(previous.map((n) => [n.id, n]));
-      const keys = new Map<string, string>();
-      const next = placed.map((node) => {
+      return placed.map((node) => {
         const key = nodeKey(node);
-        keys.set(node.id, key);
         const old = byId.get(node.id);
         return old &&
-          nodeKeys.current.get(node.id) === key &&
+          old.data.key === key &&
+          // React Flow changes this one by itself (a click on the canvas).
+          !!old.selected === !!node.selected &&
           old.position.x === node.position.x &&
           old.position.y === node.position.y
           ? old
-          : node;
+          : { ...node, data: { ...node.data, key } };
       });
-      nodeKeys.current = keys;
-      return next;
     },
     [],
   );
@@ -402,37 +436,35 @@ function Graph({
   }, [projectKey, nodes]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void fitView({ padding: 0.1, duration: 250 });
+      void fitView({ ...FIT, duration: 250 });
     }, 160);
     return () => clearTimeout(timer);
   }, [resetKey, fitView]);
   return (
-    <div className="graph-surface" data-testid="architecture-canvas">
-      <div className="canvas-context">
-        <span className="aws-mark">
-          {resources.length > 0 &&
-          resources.every((r) => r.type.startsWith("aws_"))
-            ? "aws"
-            : "tf"}
-        </span>
-        <span>Configuración declarada</span>
-        <span className="context-dot" />
-        <span>Vista de arquitectura</span>
-      </div>
+    <div
+      ref={surface}
+      className="graph-surface"
+      data-testid="architecture-canvas"
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
+        onNodesChange={changeNodes}
         onEdgesChange={onEdgesChange}
         onNodeClick={(_, node) => onSelect(node.id)}
+        onPaneClick={() => onSelect("")}
+        // Moving a node is not choosing it: the inspector would show another.
+        selectNodesOnDrag={false}
         onPaneContextMenu={(event) => {
           if (!onCreate) return;
           event.preventDefault();
           onCreate();
         }}
         fitView
-        fitViewOptions={{ padding: 0.1 }}
+        fitViewOptions={FIT}
+        // Stacking comes from buildGraph(), also for selected nodes.
+        zIndexMode="manual"
         onlyRenderVisibleElements={resources.length > 150}
         minZoom={0.25}
         maxZoom={1.75}
@@ -441,24 +473,28 @@ function Graph({
         proOptions={{ hideAttribution: false }}
       >
         <Background
-          color="#c5d0db"
-          gap={20}
-          size={1}
+          color="var(--grid)"
+          gap={22}
+          size={1.2}
           variant={BackgroundVariant.Dots}
         />
-        <MiniMap
-          style={{ width: 118, height: 80 }}
-          pannable
-          zoomable
-          position="bottom-right"
-          nodeColor={(node) => (node.type === "scope" ? "#d1e2ed" : "#96afc9")}
-          maskColor="rgba(238,243,248,0.65)"
-        />
+        {resources.length > MAP_FROM && (
+          <MiniMap
+            style={{ width: 118, height: 80 }}
+            pannable
+            zoomable
+            position="bottom-right"
+            nodeColor={(node) =>
+              node.type === "scope" ? "var(--map-scope)" : "var(--map-node)"
+            }
+            maskColor="var(--map-mask)"
+          />
+        )}
       </ReactFlow>
       {onCreate && (
         <button
-          className="canvas-create"
-          title="Crear recurso (también con clic derecho en el lienzo)"
+          className="button-primary canvas-create"
+          title="Crear recurso (N, o clic derecho en el lienzo)"
           onClick={onCreate}
         >
           <Plus size={15} /> Crear recurso
@@ -483,7 +519,7 @@ function Graph({
         <button
           aria-label="Ajustar diagrama"
           title="Ajustar diagrama"
-          onClick={() => void fitView({ padding: 0.1, duration: 250 })}
+          onClick={() => void fitView({ ...FIT, duration: 250 })}
         >
           <Maximize size={16} />
         </button>
@@ -492,7 +528,7 @@ function Graph({
           onClick={() => {
             layout();
             window.setTimeout(
-              () => void fitView({ padding: 0.1, duration: 250 }),
+              () => void fitView({ ...FIT, duration: 250 }),
               60,
             );
           }}
@@ -536,24 +572,19 @@ function Graph({
           </button>
         </div>
       )}
-      <div className="canvas-legend">
-        <span>
-          <i className="legend-containment" /> Agrupación
-        </span>
-        <span>
-          <i className="legend-reference" /> Referencia
-        </span>
-        {marks && Object.keys(marks).length > 0 && (
-          <span>
-            <i className="legend-floci" /> En el emulador
-          </span>
-        )}
-      </div>
       {!resources.length && (
         <div className="canvas-empty">
-          <Network size={36} />
-          <h3>No hay recursos para mostrar</h3>
-          <p>Abre un ejemplo o revisa los archivos Terraform del proyecto.</p>
+          <Network size={32} />
+          <h3>Este proyecto no declara recursos todavía</h3>
+          <p>
+            Crea el primero aquí, o escríbelo en el código y aparecerá al
+            momento.
+          </p>
+          {onCreate && (
+            <button className="button-secondary" onClick={onCreate}>
+              <Plus size={15} /> Crear el primer recurso
+            </button>
+          )}
         </div>
       )}
     </div>

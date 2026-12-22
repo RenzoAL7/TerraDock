@@ -17,7 +17,10 @@ export class ErrorBoundary extends Component<
             Los archivos guardados permanecen en tu proyecto. Recarga para
             volver a abrirlo.
           </p>
-          <button onClick={() => window.location.reload()}>
+          <button
+            className="button-primary"
+            onClick={() => window.location.reload()}
+          >
             Recargar TerraDock
           </button>
         </main>

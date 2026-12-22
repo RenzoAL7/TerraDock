@@ -70,6 +70,8 @@ export function buildGraph(
       parentId,
       extent: parentId ? "parent" : undefined,
       style: LEAF,
+      // Containers, then references (zIndex 2), then cards on top.
+      zIndex: isScope(r) ? (parentId ? 1 : 0) : 3,
       selected: r.id === selected,
       data: { resource: r, childCount: nested.length, muted: !matches },
     });
@@ -84,26 +86,28 @@ export function buildGraph(
   const edges = relationships
     .filter((e) => byId.has(e.source) && byId.has(e.target))
     .filter((e) => parent(byId.get(e.target)!) !== e.source)
-    .map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      type: "smoothstep",
-      animated: false,
-      style: {
-        stroke:
-          e.source === selected || e.target === selected
-            ? "#448ec1"
-            : "#a0b4c7",
-        strokeWidth: e.source === selected || e.target === selected ? 2 : 1.2,
-        opacity:
-          selected && e.source !== selected && e.target !== selected
-            ? 0.2
-            : 0.65,
-      },
-      data: { reason: e.label },
-      zIndex: 2,
-    }));
+    .map((e) => {
+      const active = e.source === selected || e.target === selected;
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        type: "smoothstep",
+        animated: false,
+        // The canvas colors edges by class, for both themes; `style` keeps
+        // the light colors that the SVG/PNG export draws.
+        className: active ? "edge-active" : selected ? "edge-faded" : "",
+        style: {
+          stroke: active ? "#448ec1" : "#a0b4c7",
+          strokeWidth: active ? 2 : 1.2,
+          opacity: selected && !active ? 0.2 : 0.65,
+        },
+        data: { reason: e.label },
+        // The selected resource's references go over the cards they cross:
+        // under one, they would seem to start or end at it.
+        zIndex: active ? 4 : 2,
+      };
+    });
   return {
     nodes:
       layout === "layered" ? layeredLayout(nodes, edges) : gridLayout(nodes),
@@ -191,6 +195,9 @@ export function cardDetail(r: Resource): string {
     .map((name) => r.properties.find((p) => p.name === name))
     .find(Boolean);
   if (!p) return r.file;
+  // "false" alone under a load balancer says nothing.
+  if (p.name === "internal" && typeof p.value === "boolean")
+    return p.value ? "interno" : "público";
   return hidesValue(r, p)
     ? SENSITIVE_TEXT
     : String(p.value ?? p.expression).replaceAll('"', "");
