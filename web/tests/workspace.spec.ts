@@ -742,6 +742,55 @@ output "password" {
   await expect(inspector).not.toContainText("s3cr3t");
 });
 
+test("el inspector explica el bloque elegido y por qué está conectado", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openLocalFolder(page, {
+    "main.tf": `${localSource}
+resource "aws_sqs_queue" "jobs" {
+  name = "jobs"
+}
+`,
+  });
+  const inspector = page.getByRole("complementary", {
+    name: "Inspector de propiedades",
+  });
+  const explanation = inspector.getByRole("region", {
+    name: "Qué es este bloque",
+  });
+  const more = explanation.getByText("Saber más");
+  const detail = explanation.locator("details");
+
+  await page.getByTestId("resource-aws_subnet.app").click();
+  await expect(explanation).toContainText("Una parte de la red (VPC)");
+  // Only the summary, until the detail is asked for.
+  await expect(explanation.getByText("vpc_id")).toBeHidden();
+  await more.click();
+  await expect(explanation.getByText("vpc_id")).toBeVisible();
+  await expect(detail).toContainText("Conecta con aws_vpc.main.");
+  await expect(
+    explanation.getByRole("link", { name: "AWS", exact: true }),
+  ).toHaveAttribute("href", /^https:\/\/docs\.aws\.amazon\.com\//);
+
+  // Editing the block does not close what is being read.
+  await page.getByLabel("cidr_block", { exact: true }).fill("10.0.9.0/24");
+  await expect(page.getByTestId("node-aws_subnet.app")).toContainText(
+    "10.0.9.0/24",
+  );
+  await expect(detail).toHaveAttribute("open");
+
+  // Another block starts closed, with its own text.
+  await page.getByTestId("resource-aws_instance.web").click();
+  await expect(explanation).toContainText("Una máquina virtual (EC2)");
+  await expect(detail).not.toHaveAttribute("open");
+
+  // A type without a text shows nothing in its place.
+  await page.getByTestId("resource-aws_sqs_queue.jobs").click();
+  await expect(inspector).toContainText("aws_sqs_queue.jobs");
+  await expect(explanation).toHaveCount(0);
+});
+
 test("la pestaña Emulador muestra el estado del emulador y de Terraform", async ({
   page,
 }) => {
