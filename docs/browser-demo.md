@@ -61,6 +61,6 @@ make e2e
 make public-e2e
 ```
 
-La suite pública incluye 29 casos. Contra un servidor existente usa `PUBLIC_BASE_URL=https://terradock.renzoaguilar.dev npm --prefix web run test:public`: se ejecutan 27 casos y se omiten la entrada de desarrollo y el que simula la política de Nginx, que el sitio ya envía. Los escenarios comprueban edición bidireccional, creación de recursos, relaciones derivadas del código, errores, descarga, recuperación de carga, teclado y tamaños 320/390/768/1440 para la demo.
+La suite pública incluye 30 casos. Contra un servidor existente usa `PUBLIC_BASE_URL=https://terradock.renzoaguilar.dev npm --prefix web run test:public`: se ejecutan 28 casos y se omiten la entrada de desarrollo y el que simula la política de Nginx, que el sitio ya envía. Los escenarios comprueban edición bidireccional, creación de recursos, relaciones derivadas del código, errores, descarga, recuperación de carga, teclado y tamaños 320/390/768/1440 para la demo.
 
 La guía de [publicación](public-deployment.md) documenta la imagen GHCR, las políticas del servidor y la actualización mediante Argo CD. La [evidencia del despliegue](deployment/interactive-demo.md) contiene las revisiones, los resultados y las capturas verificadas.
