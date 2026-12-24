@@ -2,6 +2,7 @@ import {
   expect,
   test,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -1500,8 +1501,13 @@ test("exporta el diagrama a SVG y PNG sin salir de la CSP local", async ({
   expect(parsed.ids).toHaveLength(expected.length);
   expect(parsed.paths).toBeGreaterThan(0);
   expect(parsed.band).toContain(`${expected.length} recursos`);
-  // The fonts travel inside the file.
+  // The fonts and the official AWS icons travel inside the file.
   expect(svg.bytes.toString("utf8")).toContain("data:font/woff2;base64,");
+  // The icons, as drawings: not every editor shows a picture inside an SVG.
+  expect(svg.bytes.toString("utf8")).toContain(
+    '<symbol id="icon-aws-Arch_Amazon-EC2_64"',
+  );
+  expect(svg.bytes.toString("utf8")).not.toContain("<image");
 
   const png = await exportFile(page, "PNG");
   expect(png.name).toMatch(/-arquitectura\.png$/);
@@ -1744,11 +1750,11 @@ test("el tema elegido y las carpetas recientes se recuerdan al recargar", async 
 }) => {
   await page.goto("/");
   const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  await chooseMore(page, "Usar tema claro");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Usar tema oscuro" }).click();
   const directory = await openLocalFolder(page);
   await page.reload();
-  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(html).toHaveAttribute("data-theme", "dark");
 
   // With another project open, the folder is one click away.
   await chooseMore(page, "Ejemplos");
@@ -1771,14 +1777,14 @@ test("el divisor de la vista dividida se mueve con el teclado y se recuerda", as
   await page
     .getByRole("button", { name: "Dividir vista", exact: true })
     .click();
-  const splitter = page.getByRole("separator", { name: "Tamaño del diagrama" });
+  const splitter = page.getByRole("separator", { name: "Tamaño del código" });
   const canvas = page.getByTestId("architecture-canvas");
   const before = (await canvas.boundingBox())!.width;
   await splitter.press("ArrowLeft");
-  await expect(splitter).toHaveAttribute("aria-valuenow", "52");
-  expect((await canvas.boundingBox())!.width).toBeLessThan(before);
+  await expect(splitter).toHaveAttribute("aria-valuenow", "40");
+  expect((await canvas.boundingBox())!.width).toBeGreaterThan(before);
   await page.reload();
-  await expect(splitter).toHaveAttribute("aria-valuenow", "52");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "40");
 });
 
 test("un plan vigente lista sus cambios, y cada uno lleva a su recurso", async ({
@@ -1905,7 +1911,7 @@ test("al abrir solo se ve el diagrama; el inspector aparece al elegir un recurso
   await expect(inspector).toHaveCount(0);
 });
 
-test("un usuario nuevo ve el diagrama a la izquierda y el código a la derecha", async ({
+test("un usuario nuevo ve el código a la izquierda y el diagrama a la derecha, y puede intercambiarlos", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.removeItem("terradock.view"));
@@ -1913,10 +1919,29 @@ test("un usuario nuevo ve el diagrama a la izquierda y el código a la derecha",
   const canvas = page.getByTestId("architecture-canvas");
   const code = page.getByRole("textbox", { name: /^Código Terraform/ });
   await expect(code).toBeVisible();
-  const left = (await canvas.boundingBox())!;
-  const right = (await page.locator(".editor-pane").boundingBox())!;
+  const editor = page.locator(".editor-pane");
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const left = await box(editor);
+  const right = await box(canvas);
   expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
   expect(right.y).toBe(left.y);
+
+  // The diagram keeps its share of the window on the other side, and the
+  // panes are moved, not mounted again.
+  await canvas.evaluate((element) => element.setAttribute("data-same", ""));
+  await editor.evaluate((element) => element.setAttribute("data-same", ""));
+  const swap = page.getByRole("button", {
+    name: "Intercambiar código y diagrama",
+  });
+  await swap.click();
+  await expect.poll(async () => (await box(canvas)).x).toBe(left.x);
+  expect((await box(canvas)).width).toBeCloseTo(right.width, 0);
+  await expect(page.locator("[data-same]")).toHaveCount(2);
+  await page.reload();
+  await expect(code).toBeVisible();
+  expect((await box(canvas)).x).toBeLessThan((await box(editor)).x);
+  await swap.click();
+  await expect.poll(async () => (await box(editor)).x).toBe(left.x);
   // Choosing a resource shows its block, in its own file, with no third panel.
   await page.getByTestId("node-aws_s3_bucket.assets").click();
   await expect(code).toHaveAccessibleName(/data\.tf$/);
@@ -1924,4 +1949,202 @@ test("un usuario nuevo ve el diagrama a la izquierda y el código a la derecha",
   await expect(
     page.getByRole("complementary", { name: "Inspector de propiedades" }),
   ).toHaveCount(0);
+});
+
+/** The drawn line of a reference, and a point in the middle of its longest stretch. */
+const lineOf = (page: Page, id: string) =>
+  page.locator(`[data-id="${id}"] .react-flow__edge-path`);
+async function longestStretch(page: Page, id: string) {
+  const boxes = await page
+    .locator(`[data-id="${id}"] .line-stretches path`)
+    .evaluateAll((paths) =>
+      paths.map((path) => {
+        const { x, y, width, height } = path.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, width, height };
+      }),
+    );
+  return boxes.sort(
+    (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height),
+  )[0];
+}
+
+test("las líneas se pueden mover, y el diagrama se deshace y se rehace", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const undo = page.getByRole("button", { name: "Deshacer", exact: true });
+  const redo = page.getByRole("button", { name: "Rehacer", exact: true });
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+  const id = "aws_security_group.load_balancer→aws_lb.web:reference";
+  const line = lineOf(page, id);
+  // The view settles before measuring where the line is.
+  await expect(line).toHaveAttribute("d", /^M/);
+  await page.waitForTimeout(700);
+  const automatic = (await line.getAttribute("d"))!;
+  const viewport = page.locator(".react-flow__viewport");
+  const view = await viewport.getAttribute("style");
+
+  // Dragged a little to the right, inside the gap beside the subnets.
+  const from = await longestStretch(page, id);
+  expect(from.height).toBeGreaterThan(from.width);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 90, from.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(line).not.toHaveAttribute("d", automatic);
+  const placed = (await line.getAttribute("d"))!;
+  // The line moved, not the canvas under it.
+  await expect(viewport).toHaveAttribute("style", view!);
+
+  // It is still there after going to the code and back.
+  await page.getByRole("button", { name: "Código", exact: true }).click();
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
+  await expect(line).toHaveAttribute("d", placed);
+
+  // A node, after it; both undone in order, with the keyboard.
+  const node = page.getByTestId("node-aws_s3_bucket.assets");
+  await page.waitForTimeout(500);
+  const box = (await node.boundingBox())!;
+  await page.mouse.move(box.x + 50, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 170, box.y + 40, { steps: 6 });
+  await page.mouse.up();
+  const nodeX = async () => Math.round((await node.boundingBox())!.x);
+  await expect.poll(nodeX).toBeGreaterThan(Math.round(box.x) + 50);
+  await page.waitForTimeout(150);
+  const movedX = await nodeX();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(nodeX).toBe(Math.round(box.x));
+  await expect(line).toHaveAttribute("d", placed);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(line).toHaveAttribute("d", automatic);
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(line).toHaveAttribute("d", placed);
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(nodeX).toBe(movedX);
+  await expect(redo).toBeDisabled();
+
+  // "Ordenar" is one more step.
+  await page.getByRole("button", { name: "Ordenar", exact: true }).click();
+  await expect(line).toHaveAttribute("d", automatic);
+  await undo.click();
+  await expect(line).toHaveAttribute("d", placed);
+  await page.waitForTimeout(500);
+
+  // A double click gives the line back, without zooming the canvas.
+  const zoom = await viewport.getAttribute("style");
+  const now = await longestStretch(page, id);
+  await page.mouse.dblclick(now.x, now.y);
+  await expect(line).toHaveAttribute("d", automatic);
+  await expect(viewport).toHaveAttribute("style", zoom!);
+});
+
+test("una línea movida no queda encima de un recurso, y se exporta donde está", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const id = "aws_security_group.load_balancer→aws_lb.web:reference";
+  const line = lineOf(page, id);
+  await expect(line).toHaveAttribute("d", /^M/);
+  await page.waitForTimeout(700);
+  const from = await longestStretch(page, id);
+  const card = (await page
+    .getByTestId("node-aws_internet_gateway.main")
+    .boundingBox())!;
+  // Dropped in the middle of the column of cards.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(card.x + card.width / 2, from.y, { steps: 12 });
+  await page.mouse.up();
+  const over = await page.evaluate((id) => {
+    const path = document.querySelector<SVGPathElement>(
+      `[data-id="${id}"] .react-flow__edge-path`,
+    )!;
+    const matrix = path.getScreenCTM()!;
+    const cards = [...document.querySelectorAll(".resource-node")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const total = path.getTotalLength();
+    let count = 0;
+    // The ends touch their own cards.
+    for (let at = 4; at < total - 4; at += 2) {
+      const p = path.getPointAtLength(at).matrixTransform(matrix);
+      if (
+        cards.some(
+          (r) =>
+            p.x > r.left + 1 &&
+            p.x < r.right - 1 &&
+            p.y > r.top + 1 &&
+            p.y < r.bottom - 1,
+        )
+      )
+        count++;
+    }
+    return count;
+  }, id);
+  expect(over).toBe(0);
+  // The other way there is room: that is what the file has.
+  const again = await longestStretch(page, id);
+  await page.mouse.move(again.x, again.y);
+  await page.mouse.down();
+  await page.mouse.move(again.x + 60, again.y, { steps: 6 });
+  await page.mouse.up();
+  const d = (await line.getAttribute("d"))!;
+  const svg = await exportFile(page, "SVG");
+  expect(svg.bytes.toString("utf8")).toContain(`data-edge="${id}" d="${d}"`);
+});
+
+test("⌘Z deshace en el diagrama lo creado y lo cambiado en el inspector, también en el archivo", async ({
+  page,
+}) => {
+  await setAutosave(page, true);
+  await page.goto("/");
+  const directory = await openLocalFolder(page);
+  const file = join(directory, "main.tf");
+  await page
+    .getByRole("button", { name: "Crear recurso", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Crear recurso" });
+  await dialog.getByRole("button", { name: /^Subred/ }).click();
+  await dialog.getByLabel("Nombre", { exact: true }).fill("db");
+  await dialog.getByRole("button", { name: "Crear recurso" }).click();
+  await expect(page.getByTestId("node-aws_subnet.db")).toBeVisible();
+  await expect
+    .poll(() => readFile(file, "utf8"))
+    .toBe(localSource + createdSubnet);
+  await page.getByRole("button", { name: "Arquitectura", exact: true }).click();
+  const cidr = page.getByLabel("cidr_block");
+  await cidr.fill("10.0.7.0/24");
+  const edited =
+    localSource + createdSubnet.replace("10.0.1.0/24", "10.0.7.0/24");
+  await expect.poll(() => readFile(file, "utf8")).toBe(edited);
+
+  const canvas = page.getByTestId("architecture-canvas");
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(() => readFile(file, "utf8"))
+    .toBe(localSource + createdSubnet);
+  await expect(cidr).toHaveValue("10.0.1.0/24");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => readFile(file, "utf8")).toBe(localSource);
+  await expect(page.getByTestId("node-aws_subnet.db")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => readFile(file, "utf8")).toBe(edited);
+  await expect(page.getByTestId("node-aws_subnet.db")).toBeVisible();
+
+  // A line written elsewhere in the meantime is not lost.
+  await writeFile(file, `# nota\n${edited}`);
+  await expect(page.getByTestId("sync-status")).toHaveText(
+    "Sincronizado con el archivo",
+  );
+  await page.waitForTimeout(600);
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(() => readFile(file, "utf8"))
+    .toBe(`# nota\n${localSource}${createdSubnet}`);
 });

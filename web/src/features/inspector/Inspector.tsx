@@ -34,7 +34,7 @@ export function parsePropertyInput(
 
 interface Props {
   resource: Resource;
-  project: Project;
+  project: Pick<Project, "id">;
   /** Resources as currently shown (saved files + drafts). */
   resources: Resource[];
   valid: boolean;

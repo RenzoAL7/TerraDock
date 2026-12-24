@@ -21,11 +21,27 @@ variable "ami_id" {
 }
 `;
 
+// The project the app opens with. The demo has a single file, so its files
+// go one after another.
+const webApp = Object.values(
+  import.meta.glob<string>("../../../examples/web-app/*.tf", {
+    eager: true,
+    query: "?raw",
+    import: "default",
+  }),
+).join("\n");
+
 export const examples = [
-  { id: "network", name: "Red y aplicación", content: network },
   {
-    id: "two-subnets",
-    name: "Dos subnets",
+    id: "payments-api",
+    name: "Red y aplicación",
+    detail: "Una instancia dentro de su subred y su VPC.",
+    content: network,
+  },
+  {
+    id: "payments-workers",
+    name: "Dos subredes",
+    detail: "El mismo ejemplo con una segunda instancia.",
     content:
       network +
       `
@@ -41,5 +57,11 @@ resource "aws_instance" "worker" {
   tags = { Name = "background-worker" }
 }
 `,
+  },
+  {
+    id: "web-app",
+    name: "Aplicación web",
+    detail: "El ejemplo de la app: balanceador, instancias y base de datos.",
+    content: webApp,
   },
 ];

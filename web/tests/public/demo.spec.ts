@@ -1,15 +1,30 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { publishedPolicy } from "./policy";
 
-async function ready(page: Page) {
-  await expect(
-    page.getByText("Vista del código actual · selecciona un recurso", {
-      exact: true,
-    }),
-  ).toBeVisible({ timeout: 30_000 });
+/** The diagram shows what the code says now. */
+const ready = (page: Page) =>
+  expect(page.getByText("Diagrama al día con el código")).toBeVisible({
+    timeout: 30_000,
+  });
+const codeOf = (page: Page) =>
+  page.getByRole("textbox", { name: "Código Terraform del ejemplo" });
+const node = (page: Page, id: string) => page.getByTestId(`node-${id}`);
+const view = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Vista del proyecto" })
+    .getByRole("button", { name })
+    .click();
+async function openExample(page: Page, name: RegExp) {
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("button", { name: "Ejemplos" }).click();
+  await page
+    .getByRole("dialog", { name: "Explorar un ejemplo" })
+    .getByRole("button", { name })
+    .click();
 }
 
-test("real HCL and property edits update the graph without sending code to a server", async ({
+test("real HCL and property edits update the diagram without sending code to a server", async ({
   page,
   context,
   baseURL,
@@ -25,50 +40,29 @@ test("real HCL and property edits update the graph without sending code to a ser
   );
   await page.goto("/demo/");
   await ready(page);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  const editor = codeOf(page);
   const original = await editor.inputValue();
   await editor.fill(original.replace("t3.micro", "t3.small"));
-  await ready(page);
-  await expect(
-    page.getByRole("button", {
-      name: "Seleccionar aws_instance.api",
-      exact: true,
-    }),
-  ).toContainText("t3.small");
-  await page
-    .getByRole("button", { name: "Seleccionar aws_subnet.app", exact: true })
-    .click();
+  await expect(node(page, "aws_instance.api")).toContainText("t3.small");
+
+  await view(page, "Arquitectura");
+  await node(page, "aws_subnet.app").locator(".scope-heading").click();
   await page.getByLabel("cidr_block", { exact: true }).fill("10.0.3.0/24");
-  await page
-    .getByRole("button", { name: "Aplicar cambio en cidr_block", exact: true })
-    .click();
-  await expect(editor).toHaveValue(
-    original
-      .replace("t3.micro", "t3.small")
-      .replace("10.0.1.0/24", "10.0.3.0/24"),
-  );
-  await expect(
-    page.getByRole("button", {
-      name: "Seleccionar aws_subnet.app",
-      exact: true,
-    }),
-  ).toContainText("10.0.3.0/24");
-  await ready(page);
-  await page
-    .getByRole("button", { name: "Seleccionar aws_vpc.main", exact: true })
-    .click();
+  await expect(node(page, "aws_subnet.app")).toContainText("10.0.3.0/24");
+  await node(page, "aws_vpc.main").locator(".scope-heading").click();
   await page
     .getByLabel("enable_dns_support", { exact: true })
     .selectOption("false");
-  await page
-    .getByRole("button", {
-      name: "Aplicar cambio en enable_dns_support",
-      exact: true,
-    })
-    .click();
-  await expect(editor).toHaveValue(/enable_dns_support = false/);
+  await expect(
+    page.getByRole("button", { name: "Deshacer", exact: true }),
+  ).toHaveAttribute("title", /cambiar enable_dns_support/);
+  await view(page, "Código");
+  await expect(editor).toHaveValue(
+    original
+      .replace("t3.micro", "t3.small")
+      .replace("10.0.1.0/24", "10.0.3.0/24")
+      .replace("enable_dns_support = true", "enable_dns_support = false"),
+  );
   expect(requests.some((request) => request.url.endsWith(".wasm"))).toBe(true);
   expect(
     requests.every(
@@ -85,191 +79,223 @@ test("real HCL and property edits update the graph without sending code to a ser
   ).toEqual([0, 0]);
 });
 
-test("invalid HCL preserves the last valid graph and computed expressions stay read-only", async ({
+test("everything works under the policy the site is published with", async ({
+  page,
+}) => {
+  test.skip(
+    Boolean(process.env.PUBLIC_BASE_URL),
+    "The published site sends its own policy",
+  );
+  const policy = await publishedPolicy();
+  await page.route("**/demo/", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        "content-security-policy": policy,
+      },
+    });
+  });
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto("/demo/");
+  await ready(page);
+  await openExample(page, /^Aplicación web/);
+  await expect(node(page, "aws_lb.web")).toBeVisible();
+  // The official icons are files here, not data: addresses.
+  await expect
+    .poll(() =>
+      page
+        .locator(".aws-icon")
+        .evaluateAll((icons) =>
+          icons.every(
+            (icon) =>
+              (icon as HTMLImageElement).naturalWidth > 0 &&
+              !(icon as HTMLImageElement).src.startsWith("data:"),
+          ),
+        ),
+    )
+    .toBe(true);
+  await view(page, "Arquitectura");
+  await node(page, "aws_instance.app_a").click();
+  await page.getByRole("button", { name: "Crear recurso" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Crear recurso" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("it is the app's window: same views, diagram and tools", async ({
   page,
 }) => {
   await page.goto("/demo/");
   await ready(page);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  await expect(
+    page
+      .getByRole("navigation", { name: "Vista del proyecto" })
+      .getByRole("button"),
+  ).toHaveText([
+    "Arquitectura",
+    "Código",
+    "Dividir vista",
+    "Análisis",
+    "Emulador",
+  ]);
+  // Code on the left, diagram on the right, and they can be swapped.
+  const left = async (selector: string) =>
+    (await page.locator(selector).boundingBox())!.x;
+  expect(await left(".editor-pane")).toBeLessThan(await left(".graph-surface"));
+  await page
+    .getByRole("button", { name: "Intercambiar código y diagrama" })
+    .click();
+  expect(await left(".graph-surface")).toBeLessThan(await left(".editor-pane"));
+  await expect(page.getByRole("button", { name: "Ordenar" })).toBeVisible();
+  // What it cannot do is not offered, and it says what needs the app.
+  await expect(page.getByRole("button", { name: "Exportar" })).toHaveCount(0);
+  await view(page, "Emulador");
+  await expect(page.getByText(/no ejecuta Terraform/)).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "Descargar la app" }),
+  ).toHaveAttribute("href", "../#descargar");
+  await openExample(page, /^Aplicación web/);
+  await expect(node(page, "aws_lb.web")).toBeVisible();
+  await view(page, "Análisis");
+  await expect(
+    page.getByText("Regla permite SSH desde cualquier IP"),
+  ).toBeVisible();
+});
+
+test("invalid HCL preserves the last valid diagram and computed values stay in the code", async ({
+  page,
+}) => {
+  await page.goto("/demo/");
+  await ready(page);
+  const editor = codeOf(page);
   const original = await editor.inputValue();
   await editor.fill(original + '\nresource "aws_instance" "broken" {');
-  await expect(
-    page.getByRole("heading", { name: "Revisa el código" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Última vista válida · corrige el código para actualizar"),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /^Seleccionar aws_/ }),
-  ).toHaveCount(3);
+  await expect(page.getByText(/Hay errores de HCL/)).toBeVisible();
+  await expect(page.locator(".demo-line.is-error")).not.toHaveCount(0);
+  await expect(page.locator(".resource-node, .scope-node")).toHaveCount(4);
+  await view(page, "Arquitectura");
+  await node(page, "aws_instance.api").click();
   await expect(
     page.getByLabel("instance_type", { exact: true }),
   ).toBeDisabled();
+  await page.getByText(/Hay errores de HCL/).click();
+  await expect(page.getByText("ERROR DE HCL").first()).toBeVisible();
+
+  await view(page, "Dividir vista");
   await editor.fill(original.replace('"t3.micro"', "var.instance_type"));
   await ready(page);
+  await view(page, "Arquitectura");
   await expect(page.getByLabel("instance_type", { exact: true })).toHaveCount(
     0,
   );
   await expect(
-    page
-      .locator(".demo-readonly-property")
-      .filter({ hasText: "instance_type" }),
+    page.locator(".code-property").filter({ hasText: "instance_type" }),
   ).toContainText("var.instance_type");
+  await view(page, "Dividir vista");
   await editor.fill("");
-  await ready(page);
-  await expect(
-    page.getByRole("button", { name: /^Seleccionar aws_/ }),
-  ).toHaveCount(0);
-  await expect(page.getByText(/Todavía no hay recursos/)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Reiniciar ejemplo", exact: true })
-    .click();
-  await ready(page);
+  await expect(page.getByText(/no declara recursos todavía/)).toBeVisible();
+  await page.getByRole("button", { name: "Reiniciar ejemplo" }).click();
+  await expect(node(page, "aws_instance.api")).toBeVisible();
   await expect(editor).toHaveValue(original);
 });
 
-test("creating a resource appends it to main.tf, selects it and draws it in its scope", async ({
+test("creating a resource appends it to main.tf, and it can be undone", async ({
   page,
 }) => {
   await page.goto("/demo/");
   await ready(page);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  const editor = codeOf(page);
   const original = await editor.inputValue();
-  await page
-    .getByRole("button", { name: "Seleccionar aws_vpc.main", exact: true })
-    .click();
-  await page.getByLabel("Crear", { exact: true }).selectOption("aws_subnet");
-  const name = page.getByLabel("Nombre del recurso nuevo");
-  await expect(name).toHaveAttribute("placeholder", "app_2");
+  await node(page, "aws_vpc.main").locator(".scope-heading").click();
+  await page.getByRole("button", { name: "Crear recurso" }).click();
+  const dialog = page.getByRole("dialog", { name: "Crear recurso" });
+  await dialog.getByRole("button", { name: /^Subred/ }).click();
+  const name = dialog.getByLabel("Nombre", { exact: true });
+  await expect(name).toHaveValue("app_2");
   await name.fill("app");
-  await expect(page.getByText("Ya existe aws_subnet.app.")).toBeVisible();
-  const create = page.getByRole("button", { name: "Crear recurso en main.tf" });
-  await expect(create).toBeDisabled();
+  await expect(dialog.getByText("Ya existe aws_subnet.app.")).toBeVisible();
   await name.fill("db");
-  await create.click();
-  await expect(editor).toHaveValue(
+  await dialog.getByRole("button", { name: "Crear recurso" }).click();
+  const created =
     original +
-      '\nresource "aws_subnet" "db" {\n  vpc_id     = aws_vpc.main.id\n  cidr_block = "10.0.1.0/24"\n}\n',
-  );
-  await ready(page);
+    '\nresource "aws_subnet" "db" {\n  vpc_id     = aws_vpc.main.id\n  cidr_block = "10.0.1.0/24"\n}\n';
+  await expect(editor).toHaveValue(created);
+  await expect(node(page, "aws_subnet.db")).toBeVisible();
   await expect(
-    page.getByRole("button", {
-      name: "Seleccionar aws_subnet.db",
-      exact: true,
-    }),
+    page.getByText("Se añadió aws_subnet.db al final de main.tf."),
   ).toBeVisible();
+  // Its block is on screen and marked in the code.
   await expect(
-    page.getByRole("heading", { name: "db", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(
-      "aws_subnet.db añadido al final de main.tf y a la arquitectura.",
-    ),
-  ).toBeVisible();
+    page.locator(".demo-line.linked-resource-line").first(),
+  ).toBeInViewport();
+
+  const canvas = page.getByTestId("architecture-canvas");
+  await canvas.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toHaveValue(original);
+  await expect(node(page, "aws_subnet.db")).toHaveCount(0);
+  await page.getByRole("button", { name: "Rehacer", exact: true }).click();
+  await expect(editor).toHaveValue(created);
+  await expect(node(page, "aws_subnet.db")).toBeVisible();
 });
 
-test("while a resource is being created the code cannot change under it", async ({
-  page,
-}) => {
-  // Hold create requests to the in-browser engine until the test says so.
-  await page.addInitScript(() => {
-    const post = Worker.prototype.postMessage;
-    const held: (() => void)[] = [];
-    Object.assign(window, {
-      releaseCreate: () => held.splice(0).forEach((send) => send()),
-      heldCreates: () => held.length,
-    });
-    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
-      const send = () => post.apply(this, args as [unknown]);
-      const message = args[0] as { request?: { operation?: string } };
-      if (message?.request?.operation === "create") held.push(send);
-      else send();
-    };
-  });
+test("the diagram and the code follow each other", async ({ page }) => {
   await page.goto("/demo/");
   await ready(page);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
-  const original = await editor.inputValue();
-  await page.getByLabel("Crear", { exact: true }).selectOption("aws_subnet");
-  await page.getByLabel("Nombre del recurso nuevo").fill("db");
-  await page.getByRole("button", { name: "Crear recurso en main.tf" }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        (window as never as { heldCreates: () => number }).heldCreates(),
-      ),
-    )
-    .toBe(1);
-  await expect(editor).toHaveAttribute("readonly", "");
-  await expect(page.getByLabel("Ejemplo", { exact: true })).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Reiniciar ejemplo" }),
-  ).toBeDisabled();
-  await page.evaluate(() =>
-    (window as never as { releaseCreate: () => void }).releaseCreate(),
-  );
-  await expect(editor).not.toHaveAttribute("readonly", "");
-  expect(await editor.inputValue()).toContain(
-    original + '\nresource "aws_subnet" "db" {',
-  );
-  await expect(
-    page.getByText(
-      "aws_subnet.db añadido al final de main.tf y a la arquitectura.",
-    ),
-  ).toBeVisible();
-});
-
-test("references move resources between scopes and selection navigates to real source", async ({
-  page,
-}) => {
-  await page.goto("/demo/");
-  await ready(page);
-  await page.getByLabel("Ejemplo", { exact: true }).selectOption("two-subnets");
-  await ready(page);
-  await expect(
-    page.getByRole("button", { name: /^Seleccionar aws_/ }),
-  ).toHaveCount(5);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  await openExample(page, /^Dos subredes/);
+  await expect(node(page, "aws_instance.worker")).toBeVisible();
+  const editor = codeOf(page);
+  // Moving the reference moves the instance to the other subnet.
   await editor.fill(
     (await editor.inputValue()).replace(
       "subnet_id = aws_subnet.app.id",
       "subnet_id = aws_subnet.workers.id",
     ),
   );
-  await ready(page);
-  const workers = page.locator(".demo-subnet").filter({
-    has: page.getByRole("button", {
-      name: "Seleccionar aws_subnet.workers",
-      exact: true,
-    }),
-  });
-  await expect(
-    workers.getByRole("button", {
-      name: "Seleccionar aws_instance.api",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(node(page, "aws_subnet.workers")).toContainText("2 recursos");
+
+  // Diagram → code: the block is marked and scrolled into view.
+  await node(page, "aws_subnet.workers").locator(".scope-heading").click();
+  const linked = page.locator(".demo-line.linked-resource-line");
+  await expect(linked.first()).toHaveText('resource "aws_subnet" "workers" {');
+  await expect(linked.first()).toBeInViewport();
+  // Code → diagram: the caret chooses the resource it is in.
   await page
-    .getByRole("button", {
-      name: "Seleccionar aws_subnet.workers",
-      exact: true,
-    })
-    .click();
-  await page.getByRole("button", { name: /main.tf:.*Ver en código/ }).click();
+    .locator(".demo-line")
+    .filter({ hasText: "enable_dns_support" })
+    .click({ force: true });
+  await expect(linked.first()).toHaveText('resource "aws_vpc" "main" {');
+
+  // From the inspector, the caret goes to the declaration.
+  await view(page, "Arquitectura");
+  await page.getByTitle("Abrir en el código").click();
   await expect(editor).toBeFocused();
   expect(
-    await editor.evaluate((element: HTMLTextAreaElement) =>
-      element.value.slice(element.selectionStart, element.selectionEnd),
+    await editor.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart).split("\n", 1),
     ),
-  ).toBe('resource "aws_subnet" "workers" {');
+  ).toEqual(['resource "aws_vpc" "main" {']);
+});
+
+test("the text and its colored copy never drift apart", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto("/demo/");
+  await ready(page);
+  const editor = codeOf(page);
+  const long = `# ${"palabra ".repeat(40)}\n# ${"x".repeat(300)}\n`;
+  await editor.fill(long + (await editor.inputValue()) + "\n\n");
+  // The field has no scroll of its own: the copy gave it all the height.
+  const sizes = await editor.evaluate((field: HTMLTextAreaElement) => {
+    const copy = field.previousElementSibling as HTMLElement;
+    return { field: field.scrollHeight, copy: copy.offsetHeight };
+  });
+  expect(Math.abs(sizes.field - sizes.copy)).toBeLessThanOrEqual(1);
 });
 
 test("download contains the actual edited source and a reload starts a fresh demo", async ({
@@ -277,19 +303,14 @@ test("download contains the actual edited source and a reload starts a fresh dem
 }) => {
   await page.goto("/demo/");
   await ready(page);
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  const editor = codeOf(page);
   const original = await editor.inputValue();
   const modified =
     "# Prueba con acentos: edición 🌱\n" +
     original.replace("t3.micro", "t3.nano");
   await editor.fill(modified);
-  await ready(page);
   const downloadEvent = page.waitForEvent("download");
-  await page
-    .getByRole("button", { name: "Descargar .tf", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Descargar .tf" }).click();
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe("terradock-demo.tf");
   expect(await readFile((await download.path())!, "utf8")).toBe(modified);
@@ -305,91 +326,71 @@ test("a failed parser download can be retried without losing text", async ({
   await context.route("**/*.wasm", (route) => route.abort());
   await page.goto("/demo/");
   await expect(page.getByRole("alert")).toContainText("No se pudo iniciar");
-  const editor = page.getByRole("textbox", {
-    name: "Código Terraform del ejemplo",
-  });
+  const editor = codeOf(page);
   const code = (await editor.inputValue()).replace("t3.micro", "t3.medium");
   await editor.fill(code);
   await expect(page.getByRole("alert")).toBeVisible();
   await context.unroute("**/*.wasm");
-  await page.getByRole("button", { name: "Reintentar análisis" }).click();
-  await ready(page);
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(node(page, "aws_instance.api")).toContainText("t3.medium");
   await expect(editor).toHaveValue(code);
-  await expect(
-    page.getByRole("button", {
-      name: "Seleccionar aws_instance.api",
-      exact: true,
-    }),
-  ).toContainText("t3.medium");
 });
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`interactive demo is usable with keyboard and fits ${width}px`, async ({
+  test(`the demo works with the keyboard and fits ${width}px`, async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 1000 });
+    await page.setViewportSize({ width, height: 900 });
     await page.goto("/demo/");
     await ready(page);
     await page.evaluate(() => document.fonts.ready);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    const fits = () =>
+      page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight,
+      );
+    expect(await fits()).toBe(true);
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: "Saltar al editor" }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("textbox", { name: "Código Terraform del ejemplo" }),
-    ).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("button", {
-        name: "Seleccionar aws_vpc.main",
-        exact: true,
-      }),
-    ).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByLabel("cidr_block", { exact: true })).toBeVisible();
-    await page
-      .getByRole("button", {
-        name: "Seleccionar aws_instance.api",
-        exact: true,
-      })
-      .click();
+    await expect(codeOf(page)).toBeFocused();
+    expect(await fits()).toBe(true);
+    await view(page, "Arquitectura");
+    await node(page, "aws_instance.api").click();
     await page.getByLabel("instance_type", { exact: true }).fill("t3.small");
-    await page
-      .getByRole("button", {
-        name: "Aplicar cambio en instance_type",
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByRole("button", {
-        name: "Seleccionar aws_instance.api",
-        exact: true,
-      }),
-    ).toContainText("t3.small");
-    await page.evaluate(() => scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(`demo-${width}.png`),
-      fullPage: true,
-    });
+    await expect(node(page, "aws_instance.api")).toContainText("t3.small");
+    expect(await fits()).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`demo-${width}.png`) });
   });
 }
 
-test("the local app link points at the README download option", async ({
+test("says what it is, with its licenses and the way to the app", async ({
   page,
+  request,
 }) => {
   await page.goto("/demo/");
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("button", { name: "Sobre esta demo" }).click();
+  const about = page.getByRole("dialog", { name: "Sobre esta demo" });
   // scripts/anchors.test.mjs checks that this anchor exists in README.md.
   await expect(
-    page.getByRole("link", { name: "Abrir tus archivos con la app local" }),
+    about.getByRole("link", { name: "Abrir tus archivos con la app local" }),
   ).toHaveAttribute(
     "href",
     "https://github.com/RenzoAL7/TerraDock#opción-2-descargarlo-para-usar-tus-archivos",
   );
+  for (const name of [
+    "licencias del analizador",
+    "licencias del ordenado del diagrama",
+    "iconos oficiales de AWS",
+    "licencias de fuentes",
+  ]) {
+    const url = await about
+      .getByRole("link", { name })
+      .evaluate((link: HTMLAnchorElement) => link.href);
+    expect((await request.get(url)).status(), name).toBe(200);
+  }
 });

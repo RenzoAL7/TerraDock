@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { awsSvgs } from "../../lib/awsSvgs";
 import type { Property, Resource, ResourceEdge } from "../../lib/types";
 import { buildGraph } from "./graph";
 import { diagramToSvg, type ExportCaption } from "./exportDiagram";
@@ -295,6 +296,29 @@ describe("diagramToSvg", () => {
 });
 
 describe("diagram icons", () => {
+  it("embeds the official AWS icon once, and keeps the shapes of the rest", () => {
+    const graph = buildGraph(
+      [
+        resource("aws_instance.a"),
+        resource("aws_instance.b"),
+        resource("var.region", undefined, { category: "variable" }),
+      ],
+      [],
+      "",
+    );
+    const { svg } = diagramToSvg({ ...graph, caption, awsSvgs });
+    const ec2 = "aws-Arch_Amazon-EC2_64";
+    // Inside the file, as AWS drew it: an exported SVG cannot depend on
+    // TerraDock running, nor on an editor that shows pictures.
+    const file = awsSvgs["Arch_Amazon-EC2_64"];
+    expect(svg.split(file.slice(file.indexOf("<svg")))).toHaveLength(2);
+    expect(svg).toContain(`<symbol id="icon-${ec2}" viewBox="0 0 80 80"><svg`);
+    expect(svg).not.toContain("<image");
+    expect(svg.split(`href="#icon-${ec2}"`)).toHaveLength(3);
+    expect(svg).not.toMatch(new RegExp(`href="#icon-${ec2}"[^>]*color=`));
+    expect(svg).toMatch(/<symbol id="icon-(?!aws-)[^"]+"/);
+  });
+
   it("reads the shapes of every icon the cards use", () => {
     for (const category of [
       "network",

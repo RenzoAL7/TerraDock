@@ -15,6 +15,7 @@ import {
   type LucideIcon,
   type LucideIconNode,
 } from "lucide-react";
+import { awsIconName, type IconResource } from "../../lib/awsIcons";
 import type { Resource } from "../../lib/types";
 import type { DeployMark } from "../deploy/useFloci";
 
@@ -28,6 +29,11 @@ export interface IconSpec {
   /** Stable name, used as the `<symbol>` id in exports. */
   name: string;
   Icon: LucideIcon;
+  /**
+   * Official AWS icon, drawn instead of `Icon` and never recolored: a URL in
+   * the canvas, the SVG itself in exports.
+   */
+  image?: string;
   color: string;
   background: string;
 }
@@ -64,8 +70,11 @@ const defaultColors = { color: "#a8784e", background: "#fbf2e9" };
 export const scopeIconColor = { vpc: "#7c9fb8", subnet: "#81a494" };
 
 export function iconFor(
-  resource: Pick<Resource, "type" | "category">,
+  resource: IconResource & Pick<Resource, "category">,
+  images: Record<string, string> = {},
 ): IconSpec {
+  const aws = awsIconName(resource);
+  const image = aws ? images[aws] : undefined;
   const [name, Icon] =
     resource.type === "aws_internet_gateway"
       ? ["globe-2", Globe2]
@@ -73,8 +82,9 @@ export function iconFor(
         ? ["route", Route]
         : (icons[resource.category] ?? icons.other);
   return {
-    name,
+    name: image ? `aws-${aws}` : (name as string),
     Icon: Icon as LucideIcon,
+    image,
     ...(palette[resource.category] ?? defaultColors),
   };
 }
@@ -155,8 +165,23 @@ function shape([tag, attributes, children]: LucideIconNode): string {
   return `<${tag} ${attrs}>${inner}</${tag}>`;
 }
 
-/** A `<symbol>` that draws the icon with `currentColor`, like the canvas. */
-export function iconSymbol(name: string, Icon: LucideIcon): string {
+/**
+ * A `<symbol>` with the icon: the AWS SVG as it is, or the shapes drawn with
+ * `currentColor`, like the canvas.
+ */
+export function iconSymbol({
+  name,
+  Icon,
+  image,
+}: Pick<IconSpec, "name" | "Icon" | "image">): string {
+  if (image) {
+    // As drawings and not as a picture, which some editors do not show.
+    const viewBox = /viewBox="([\d. ]+)"/.exec(image)?.[1] ?? "0 0 64 64";
+    return (
+      `<symbol id="icon-${escapeXml(name)}" viewBox="${viewBox}">` +
+      `${image.slice(Math.max(0, image.indexOf("<svg")))}</symbol>`
+    );
+  }
   return (
     `<symbol id="icon-${escapeXml(name)}" viewBox="0 0 24 24" fill="none" ` +
     `stroke="currentColor" stroke-width="1.65" stroke-linecap="round" ` +

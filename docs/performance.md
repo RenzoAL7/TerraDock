@@ -4,6 +4,16 @@ Objetivo: un cambio en archivo, código o inspector llega al diagrama en menos d
 1 s con 300 recursos. Lo comprueba la prueba e2e
 `con 300 recursos, archivo, código e inspector llegan al diagrama en menos de 1 s`.
 
+## Trazado de las líneas (2026-12-23, MacBook ARM, Node 26)
+
+`routeEdges` rodea las tarjetas en 11 ms con 300 recursos (98 referencias) y en
+123 ms con 1000 (325). Corre al abrir, al ordenar y cuando un nodo cambia de
+sitio, no al escribir.
+
+Mientras se arrastra un nodo solo se buscan de nuevo las líneas a las que puede
+afectar. Una prueba comprueba que mover una tarjeta entre 1000 recursos tarda
+menos de 120 ms por paso, con margen para un equipo ocupado, y no toca al menos el 80 % de las líneas.
+
 ## Colocación de muchos recursos a la vez (2026-11-14, MacBook ARM, Node 26)
 
 `stabilize` en Node con el proyecto de las pruebas (`largeProject`), mediana

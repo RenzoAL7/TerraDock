@@ -67,6 +67,47 @@ export function largeProject(count: number) {
   return { resources, edges };
 }
 
+/** The shape of examples/web-app: the first diagram a new user sees. */
+export function webApp() {
+  const vpc = "aws_vpc.main";
+  const resources = [
+    resource(vpc),
+    resource("aws_internet_gateway.main", vpc),
+    ...["private_a", "private_b", "public_a", "public_b"].map((name) =>
+      resource(`aws_subnet.${name}`, vpc),
+    ),
+    ...["application", "database", "load_balancer"].map((name) =>
+      resource(`aws_security_group.${name}`, vpc),
+    ),
+    resource("aws_instance.app_a", "aws_subnet.private_a"),
+    resource("aws_instance.app_b", "aws_subnet.private_b"),
+    resource("aws_lb.web"),
+    resource("aws_db_subnet_group.main"),
+    resource("aws_db_instance.postgres"),
+    resource("aws_s3_bucket.assets"),
+    resource("var.ami_id"),
+  ];
+  const edges = [
+    reference("aws_security_group.load_balancer", "aws_lb.web"),
+    reference("aws_subnet.public_a", "aws_lb.web"),
+    reference("aws_subnet.public_b", "aws_lb.web"),
+    reference(
+      "aws_security_group.load_balancer",
+      "aws_security_group.application",
+    ),
+    reference("aws_security_group.application", "aws_security_group.database"),
+    reference("aws_security_group.application", "aws_instance.app_a"),
+    reference("aws_security_group.application", "aws_instance.app_b"),
+    reference("var.ami_id", "aws_instance.app_a"),
+    reference("var.ami_id", "aws_instance.app_b"),
+    reference("aws_subnet.private_a", "aws_db_subnet_group.main"),
+    reference("aws_subnet.private_b", "aws_db_subnet_group.main"),
+    reference("aws_db_subnet_group.main", "aws_db_instance.postgres"),
+    reference("aws_security_group.database", "aws_db_instance.postgres"),
+  ];
+  return { resources, edges };
+}
+
 /** Deterministic shuffle (mulberry32), so a failure can be repeated. */
 export function shuffled<T>(items: T[], seed = 7): T[] {
   let a = seed;

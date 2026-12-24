@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Background,
   BackgroundVariant,
@@ -20,9 +27,12 @@ import {
   Minus,
   Network,
   Plus,
+  Redo2,
   Repeat2,
+  Undo2,
   Workflow,
 } from "lucide-react";
+import { MOD, REDO_KEYS } from "../../lib/platform";
 import type { Resource, ResourceEdge } from "../../lib/types";
 import {
   buildGraph,
@@ -33,11 +43,22 @@ import {
   shortType,
   type ResourceNode,
 } from "./graph";
+import { awsImages } from "../../lib/awsImages";
 import { iconFor, markStyle } from "./diagramIcons";
 import type { DeployMark } from "../deploy/useFloci";
-import { exportDiagram, type ExportFormat } from "./rasterize";
+import type { ExportFormat } from "./rasterize";
 import { download } from "../../lib/download";
-import { placeUpdate, type Remembered } from "./layout/stable";
+import { createRouter } from "./layout/route";
+import {
+  cardsOf,
+  runsOverCard,
+  withBends,
+  type Bend,
+  type Bends,
+} from "./layout/bends";
+import { arrange, arrangementOf, type Arrangement } from "./arrangement";
+import { Lines, RoutedLine, type LineActions } from "./RoutedLine";
+import { placeUpdate, replacesDiagram, type Remembered } from "./layout/stable";
 
 /**
  * The places of the last project shown, kept while the diagram is unmounted
@@ -47,6 +68,7 @@ let remembered: {
   projectKey: string;
   nodes: ResourceNode[];
   removed: Remembered;
+  lines: Bends;
 } | null = null;
 
 function NodeMark({ mark }: { mark?: DeployMark }) {
@@ -79,10 +101,22 @@ export function ResourceIcon({
   resource,
   size = 20,
 }: {
-  resource: Pick<Resource, "type" | "category">;
+  resource: Parameters<typeof iconFor>[0];
   size?: number;
 }) {
-  const { Icon } = iconFor(resource);
+  const { Icon, image } = iconFor(resource, awsImages);
+  // Not draggable: pressing on it has to move the node, not the picture.
+  if (image)
+    return (
+      <img
+        className="aws-icon"
+        src={image}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+      />
+    );
   return <Icon size={size} strokeWidth={1.65} />;
 }
 
@@ -149,6 +183,7 @@ function ScopeCard({ data }: NodeProps<ResourceNode>) {
 }
 
 const nodeTypes = { resource: ResourceCard, scope: ScopeCard };
+const edgeTypes = { routed: RoutedLine };
 /** Room for the controls over the canvas; a small diagram is not blown up. */
 const FIT = {
   padding: { top: "60px", bottom: "72px", x: "28px" },
@@ -184,6 +219,28 @@ interface Props {
   projectName?: string;
   /** Files with unsaved drafts that the diagram reflects. */
   unsavedFiles?: number;
+  /** Something was moved here, or arranged with "Ordenar". */
+  onArrange?: (change: ArrangeChange) => void;
+  /** The diagram was laid out again by itself: older places mean nothing. */
+  onReplaced?: () => void;
+  /** Filled by the canvas: puts things back where they were. */
+  restore?: RefObject<((arrangement: Arrangement) => void) | null>;
+  history?: DiagramHistory;
+  /** The public demo cannot: its policy does not let it read the fonts. */
+  canExport?: boolean;
+}
+export interface ArrangeChange {
+  label: string;
+  key?: string;
+  before: Arrangement;
+  after: Arrangement;
+}
+/** The undo and redo buttons; a label says what each one would do. */
+export interface DiagramHistory {
+  undo?: string;
+  redo?: string;
+  onUndo: () => void;
+  onRedo: () => void;
 }
 function Graph({
   resources,
@@ -200,11 +257,23 @@ function Graph({
   onPlaced,
   projectName = "Proyecto",
   unsavedFiles = 0,
+  onArrange,
+  onReplaced,
+  restore,
+  history,
+  canExport = true,
 }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ResourceNode>(
     remembered?.projectKey === projectKey ? remembered.nodes : [],
   );
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  // Lines placed by hand; the rest are automatic.
+  const [bends, setBends] = useState<Bends>(
+    remembered?.projectKey === projectKey ? remembered.lines : {},
+  );
+  const surface = useRef<HTMLDivElement>(null);
+  const latest = useRef({ nodes, edges, bends, onArrange, onReplaced });
+  latest.current = { nodes, edges, bends, onArrange, onReplaced };
   const {
     fitView,
     zoomIn,
@@ -217,18 +286,88 @@ function Graph({
     getNodes,
     getEdges,
   } = useReactFlow<ResourceNode>();
+  // Moving nodes, with the pointer or the arrow keys, is one step to undo from
+  // the first change to the one that says it is over.
+  const gesture = useRef<{
+    before: Arrangement;
+    moved: Map<string, { x: number; y: number }>;
+    dragged: boolean;
+  } | null>(null);
+  const noteMoves = useCallback((changes: NodeChange<ResourceNode>[]) => {
+    const moves = changes.filter((change) => change.type === "position");
+    if (!moves.length) return;
+    const { nodes, bends, onArrange } = latest.current;
+    gesture.current ??= {
+      before: arrangementOf(nodes, bends),
+      moved: new Map(),
+      dragged: false,
+    };
+    const { before, moved } = gesture.current;
+    for (const { id, position } of moves) if (position) moved.set(id, position);
+    if (moves.some((change) => change.dragging)) {
+      gesture.current.dragged = true;
+      return;
+    }
+    const { dragged } = gesture.current;
+    gesture.current = null;
+    const ids = [...moved.keys()].filter((id) => before.nodes[id]);
+    const after = { ...before, nodes: { ...before.nodes } };
+    for (const id of ids)
+      after.nodes[id] = { ...before.nodes[id], ...moved.get(id)! };
+    const { label, name } =
+      nodes.find((node) => node.id === ids[0])?.data.resource ?? {};
+    onArrange?.({
+      label:
+        ids.length === 1
+          ? `mover ${label || name}`
+          : `mover ${ids.length} recursos`,
+      // Several presses of an arrow key are one move.
+      key: dragged ? undefined : `move:${ids.join()}`,
+      before,
+      after,
+    });
+  }, []);
+  const lineActions = useMemo<LineActions>(
+    () => ({
+      grab: (id) => {
+        const { nodes, edges } = latest.current;
+        const cards = cardsOf(nodes);
+        const edge = edges.find((e) => e.id === id);
+        // The keyboard goes with the pointer: undo is for the diagram now.
+        surface.current?.focus({ preventScroll: true });
+        return (points) =>
+          !edge || runsOverCard(points, cards, edge.source, edge.target);
+      },
+      place: (id: string, bend: Bend | null) => {
+        const { nodes, bends, onArrange } = latest.current;
+        if (!bend && !Object.hasOwn(bends, id)) return;
+        const next = { ...bends };
+        if (bend) next[id] = bend;
+        else delete next[id];
+        setBends(next);
+        onArrange?.({
+          label: bend ? "mover una línea" : "volver a la línea automática",
+          before: arrangementOf(nodes, bends),
+          after: arrangementOf(nodes, next),
+        });
+      },
+    }),
+    [],
+  );
   // The app decides which node is chosen (the one in the inspector). React Flow
   // would unselect it as soon as another one is dragged.
   const changeNodes = useCallback(
-    (changes: NodeChange<ResourceNode>[]) =>
+    (changes: NodeChange<ResourceNode>[]) => {
+      noteMoves(changes);
       onNodesChange(
         changes.map((change) =>
           change.type === "select" && change.id === selected
             ? { ...change, selected: true }
             : change,
         ),
-      ),
-    [onNodesChange, selected],
+      );
+    },
+    [noteMoves, onNodesChange, selected],
   );
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState("");
@@ -240,6 +379,8 @@ function Graph({
     setExportError("");
     setExporting(format);
     try {
+      // With its fonts and icons, only when someone exports.
+      const { exportDiagram } = await import("./rasterize");
       const { blob, name } = await exportDiagram(format, {
         nodes: getNodes(),
         edges: getEdges(),
@@ -288,7 +429,6 @@ function Graph({
   }, [focusN, focusId, getInternalNode, getZoom, setCenter]);
   // Choosing a node opens the inspector over the right of the canvas: bring
   // the node back if it was left underneath.
-  const surface = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!selected || selected === focusId) return;
     const timer = window.setTimeout(() => {
@@ -364,8 +504,15 @@ function Graph({
   // "Ordenar": the full layered layout, on demand.
   const layout = useCallback(() => {
     const graph = buildGraph(resources, relations, selected, query, "layered");
+    const { nodes, bends, onArrange } = latest.current;
     setNodes((previous) => reuse(previous, decorate(graph.nodes)));
     setEdges(graph.edges);
+    setBends({});
+    onArrange?.({
+      label: "ordenar",
+      before: arrangementOf(nodes, bends),
+      after: arrangementOf(graph.nodes, {}),
+    });
   }, [
     resources,
     relations,
@@ -376,6 +523,17 @@ function Graph({
     decorate,
     reuse,
   ]);
+  // Undo and redo.
+  useEffect(() => {
+    if (!restore) return;
+    restore.current = (arrangement) => {
+      setNodes((previous) => reuse(previous, arrange(previous, arrangement)));
+      setBends(arrangement.lines);
+    };
+    return () => {
+      restore.current = null;
+    };
+  }, [restore, reuse, setNodes]);
   // The full layout runs once per project. After that, every update (typing,
   // the inspector, a file changed on disk, switching views) keeps the places
   // and only fits new nodes in: stabilize() never lays everything out again.
@@ -397,6 +555,14 @@ function Graph({
       query,
       full ? "layered" : "grid",
     );
+    // Another diagram: lines placed by hand on the old one mean nothing.
+    if (
+      full ||
+      replacesDiagram(latest.current.nodes, graph.nodes, forgotten.current)
+    ) {
+      setBends({});
+      latest.current.onReplaced?.();
+    }
     setNodes((previous) => {
       if (full) return reuse(previous, decorate(graph.nodes));
       // Keep the places; only mostly new nodes (another branch, a large file
@@ -429,11 +595,60 @@ function Graph({
     decorate,
     reuse,
   ]);
+  // The lines go around the cards, so they depend on the place of every node.
+  // Typing seldom moves one: the same places and references keep the routes.
+  const places = JSON.stringify([
+    nodes.map((node) => [
+      node.id,
+      node.parentId,
+      node.position.x,
+      node.position.y,
+      node.style?.width,
+      node.style?.height,
+      node.data.resource.label,
+    ]),
+    edges.map((edge) => [edge.id, edge.source, edge.target]),
+  ]);
+  const [route] = useState(createRouter);
+  const routes = useMemo(
+    () => withBends(route(nodes, edges), bends, nodes, edges),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `places` has all that a route uses
+    [places, bends],
+  );
+  // A line that did not change is the same object: React Flow skips it.
+  const drawn = useRef(new Map<string, { edge: Edge; line: Edge }>());
+  const drawnEdges = useMemo(() => {
+    const next = new Map<string, { edge: Edge; line: Edge }>();
+    for (const edge of edges) {
+      const points = routes.get(edge.id) ?? [];
+      const old = drawn.current.get(edge.id);
+      next.set(
+        edge.id,
+        old?.edge === edge && old.line.data?.points === points
+          ? old
+          : {
+              edge,
+              line: {
+                ...edge,
+                selectable: false,
+                data: { ...edge.data, points },
+              },
+            },
+      );
+    }
+    drawn.current = next;
+    return [...next.values()].map(({ line }) => line);
+  }, [edges, routes]);
   // Leaving the diagram (the code view unmounts it) and coming back keeps
   // the places of the same project.
   useEffect(() => {
-    remembered = { projectKey, nodes, removed: forgotten.current };
-  }, [projectKey, nodes]);
+    remembered = {
+      projectKey,
+      nodes,
+      removed: forgotten.current,
+      lines: bends,
+    };
+  }, [projectKey, nodes, bends]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fitView({ ...FIT, duration: 250 });
@@ -445,52 +660,56 @@ function Graph({
       ref={surface}
       className="graph-surface"
       data-testid="architecture-canvas"
+      tabIndex={-1}
     >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={changeNodes}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={(_, node) => onSelect(node.id)}
-        onPaneClick={() => onSelect("")}
-        // Moving a node is not choosing it: the inspector would show another.
-        selectNodesOnDrag={false}
-        onPaneContextMenu={(event) => {
-          if (!onCreate) return;
-          event.preventDefault();
-          onCreate();
-        }}
-        fitView
-        fitViewOptions={FIT}
-        // Stacking comes from buildGraph(), also for selected nodes.
-        zIndexMode="manual"
-        onlyRenderVisibleElements={resources.length > 150}
-        minZoom={0.25}
-        maxZoom={1.75}
-        nodesConnectable={false}
-        deleteKeyCode={null}
-        proOptions={{ hideAttribution: false }}
-      >
-        <Background
-          color="var(--grid)"
-          gap={22}
-          size={1.2}
-          variant={BackgroundVariant.Dots}
-        />
-        {resources.length > MAP_FROM && (
-          <MiniMap
-            style={{ width: 118, height: 80 }}
-            pannable
-            zoomable
-            position="bottom-right"
-            nodeColor={(node) =>
-              node.type === "scope" ? "var(--map-scope)" : "var(--map-node)"
-            }
-            maskColor="var(--map-mask)"
+      <Lines.Provider value={lineActions}>
+        <ReactFlow
+          nodes={nodes}
+          edges={drawnEdges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={changeNodes}
+          onEdgesChange={onEdgesChange}
+          onNodeClick={(_, node) => onSelect(node.id)}
+          onPaneClick={() => onSelect("")}
+          // Moving a node is not choosing it: the inspector would show another.
+          selectNodesOnDrag={false}
+          onPaneContextMenu={(event) => {
+            if (!onCreate) return;
+            event.preventDefault();
+            onCreate();
+          }}
+          fitView
+          fitViewOptions={FIT}
+          // Stacking comes from buildGraph(), also for selected nodes.
+          zIndexMode="manual"
+          onlyRenderVisibleElements={resources.length > 150}
+          minZoom={0.25}
+          maxZoom={1.75}
+          nodesConnectable={false}
+          deleteKeyCode={null}
+          proOptions={{ hideAttribution: false }}
+        >
+          <Background
+            color="var(--grid)"
+            gap={22}
+            size={1.2}
+            variant={BackgroundVariant.Dots}
           />
-        )}
-      </ReactFlow>
+          {resources.length > MAP_FROM && (
+            <MiniMap
+              style={{ width: 118, height: 80 }}
+              pannable
+              zoomable
+              position="bottom-right"
+              nodeColor={(node) =>
+                node.type === "scope" ? "var(--map-scope)" : "var(--map-node)"
+              }
+              maskColor="var(--map-mask)"
+            />
+          )}
+        </ReactFlow>
+      </Lines.Provider>
       {onCreate && (
         <button
           className="button-primary canvas-create"
@@ -502,6 +721,7 @@ function Graph({
       )}
       <div className="canvas-controls">
         <button
+          className="zoom-control"
           aria-label="Alejar"
           title="Alejar"
           onClick={() => void zoomOut()}
@@ -509,13 +729,14 @@ function Graph({
           <Minus size={16} />
         </button>
         <button
+          className="zoom-control"
           aria-label="Acercar"
           title="Acercar"
           onClick={() => void zoomIn()}
         >
           <Plus size={16} />
         </button>
-        <span />
+        <span className="zoom-control" />
         <button
           aria-label="Ajustar diagrama"
           title="Ajustar diagrama"
@@ -523,6 +744,27 @@ function Graph({
         >
           <Maximize size={16} />
         </button>
+        {history && (
+          <>
+            <button
+              aria-label="Deshacer"
+              title={`Deshacer${history.undo ? `: ${history.undo}` : ""} (${MOD} Z)`}
+              disabled={!history.undo}
+              onClick={history.onUndo}
+            >
+              <Undo2 size={16} />
+            </button>
+            <button
+              aria-label="Rehacer"
+              title={`Rehacer${history.redo ? `: ${history.redo}` : ""} (${REDO_KEYS})`}
+              disabled={!history.redo}
+              onClick={history.onRedo}
+            >
+              <Redo2 size={16} />
+            </button>
+            <span />
+          </>
+        )}
         <button
           className="layout-button"
           onClick={() => {
@@ -535,17 +777,19 @@ function Graph({
         >
           <Workflow size={15} /> Ordenar
         </button>
-        <button
-          className="layout-button"
-          aria-haspopup="menu"
-          aria-expanded={exportOpen}
-          disabled={!resources.length || !!exporting}
-          title="Exportar el diagrama completo como imagen"
-          onClick={() => setExportOpen((open) => !open)}
-        >
-          <Download size={15} />{" "}
-          {exporting ? `Exportando ${exporting.toUpperCase()}…` : "Exportar"}
-        </button>
+        {canExport && (
+          <button
+            className="layout-button"
+            aria-haspopup="menu"
+            aria-expanded={exportOpen}
+            disabled={!resources.length || !!exporting}
+            title="Exportar el diagrama completo como imagen"
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            <Download size={15} />{" "}
+            {exporting ? `Exportando ${exporting.toUpperCase()}…` : "Exportar"}
+          </button>
+        )}
         {exportOpen && (
           <div
             className="export-menu"

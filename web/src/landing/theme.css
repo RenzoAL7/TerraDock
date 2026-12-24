@@ -1,0 +1,210 @@
+/* Shared by the landing and the demo: fonts, color tokens, reset and the few
+   pieces both pages have. Neutral surfaces carry the page. The accent, a muted
+   version of Terraform's violet, only marks links, focus and what is selected. */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+/* Only for the TerraDock name. */
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2")
+    format("woff2-variations");
+}
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eff1f4;
+  --line-soft: #e8eaee;
+  --line: #dcdfe5;
+  --line-strong: #bfc5cf;
+  --text: #16191f;
+  --muted: #4b5361;
+  --dim: #636b79;
+  --accent: #51489e;
+  --accent-soft: #f0eff8;
+  --action: #1b1f27;
+  --action-hover: #353b47;
+  --on-action: #ffffff;
+  --blue: #2b629c;
+  --ok: #19734c;
+  --ok-soft: #eef6f1;
+  --warn: #85560b;
+  --warn-soft: #fbf4e6;
+  --warn-line: #ead7ae;
+  --bad: #a32c36;
+  --bad-soft: #fcf0f1;
+  --bad-line: #eec5c9;
+  --selection: #d9d6f0;
+  --shadow: 0 1px 2px rgb(22 25 31 / 5%), 0 16px 40px -24px rgb(22 25 31 / 22%);
+  --mono: "IBM Plex Mono", monospace;
+  /* Names that demo/styles.css uses. */
+  --ink: var(--text);
+  --green: var(--ok);
+  --green-dark: var(--accent);
+
+  font-family: "Manrope Variable", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131519;
+  --bg-2: #181b20;
+  --surface: #1c1f25;
+  --surface-2: #25292f;
+  --line-soft: #272b32;
+  --line: #30353e;
+  --line-strong: #4a515d;
+  --text: #eceef1;
+  --muted: #b2b8c2;
+  --dim: #8e95a1;
+  --accent: #b5addf;
+  --accent-soft: #292834;
+  --action: #eceef1;
+  --action-hover: #ffffff;
+  --on-action: #16191f;
+  --blue: #92b9e2;
+  --ok: #74c69d;
+  --ok-soft: #1b2a24;
+  --warn: #e2bd77;
+  --warn-soft: #2a251b;
+  --warn-line: #4d4229;
+  --bad: #f0a3aa;
+  --bad-soft: #2f1f22;
+  --bad-line: #5b343a;
+  --selection: #47426b;
+  --shadow: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--bg);
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+svg {
+  flex-shrink: 0;
+}
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+h1,
+h2,
+h3,
+p,
+figure,
+pre {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+::selection {
+  background: var(--selection);
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 10;
+  padding: 12px 20px;
+  background: var(--action);
+  color: var(--on-action);
+  border-radius: 8px;
+  transform: translateY(-160%);
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  font-family: "Bricolage Grotesque Variable", "Manrope Variable", sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+}
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

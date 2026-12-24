@@ -7,15 +7,18 @@ const clampSplit = (value: number) =>
 
 /**
  * Divides its flex parent between the element before it and the one after.
- * `value` is the percentage of the first one.
+ * `value` is the percentage of the first one, and `initial` the one that a
+ * double click restores.
  */
 export function Splitter({
   label,
   value,
+  initial,
   onChange,
 }: {
   label: string;
   value: number;
+  initial: number;
   onChange: (value: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -34,7 +37,7 @@ export function Splitter({
       aria-valuemin={MIN}
       aria-valuemax={MAX}
       title="Arrastra para repartir el espacio; doble clic para restablecer"
-      onDoubleClick={() => onChange(56)}
+      onDoubleClick={() => onChange(initial)}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         event.preventDefault();

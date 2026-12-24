@@ -83,7 +83,7 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 - Se rechaza un nombre que no sea un identificador HCL ASCII (letras, dígitos, `_` o `-`, empezando por letra o `_`, hasta 64 caracteres) y un `resource` con el mismo tipo y nombre en cualquier archivo `.tf` guardado del módulo. Un duplicado en el borrador sin guardar de **otro** archivo se detecta después, como diagnóstico, y pausa el autoguardado.
 - El archivo de destino debe tener HCL válido. Un **archivo nuevo** se escribe en disco en cuanto se pulsa **Crear recurso**, sin pasar por borrador (en el ejemplo en memoria, solo en memoria); para quitarlo hay que borrarlo fuera de TerraDock, porque la interfaz no elimina archivos. Toma los permisos del primer `.tf` de la carpeta (o `0644` si no hay ninguno), siempre con lectura y escritura para el propietario para poder guardarlo después, y su nombre no puede ser un nombre de dispositivo de Windows (`con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`, con cualquier extensión) para que el módulo siga siendo portable.
 - Las plantillas llevan los atributos obligatorios y algunos valores de partida (por ejemplo `t3.micro` o `10.0.1.0/24`), no recomendaciones de producción. El `bucket_prefix` de S3 se deriva del nombre en minúsculas, se recorta a los 37 caracteres que admite AWS y lleva delante `bucket-` si empezaría por un prefijo que S3 reserva (`xn--`, `sthree-`, `amzn-s3-demo-`); el diálogo avisa de ambos cambios. La base de datos RDS se crea cifrada (`storage_encrypted = true`) y destruible, para poder crearla y borrarla en el emulador: `deletion_protection = false` y `skip_final_snapshot = true`. El diálogo lo recuerda: para AWS real, activa `deletion_protection` y quita `skip_final_snapshot`. Una referencia obligatoria sin destino (una subred sin VPC, una Lambda sin rol, una EC2 sin variable de AMI) se omite y el diálogo lo avisa: hay que completarla en el código antes de desplegar.
-- **Deshacer** solo quita el bloque si el archivo sigue exactamente como quedó tras crearlo; si no, se quita en el código (⌘/Ctrl + Z en el editor también funciona mientras ese archivo está abierto).
+- **Deshacer** quita el bloque del archivo aunque hayas cambiado otras partes. Si cambiaste esa misma parte en el código, TerraDock lo avisa y no toca nada: corrígela en el código. Si el recurso se creó en un archivo nuevo, el archivo queda vacío, no se borra.
 - No se conecta arrastrando de un nodo a otro: las referencias se eligen en el diálogo al crear, o se escriben en el código.
 
 ### Ordenar el diagrama
@@ -96,12 +96,24 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 - Los recursos nuevos se colocan junto a su primer vecino, por el orden de las referencias. Si no tienen ninguna, van al primer hueco libre leyendo de izquierda a derecha y de arriba abajo, que puede quedar lejos de la vista actual. Al crear un recurso desde el diagrama, este centra el nodo.
 - Las referencias entre contenedores se ordenan entre los contenedores, no entre sus recursos. Dentro de una subred, una referencia a algo de otra VPC no cambia el orden interno. Los ciclos se rompen y alguna referencia puede quedar apuntando hacia arriba.
 - Variables, locals y proveedores van en columnas a la izquierda, y los outputs a la derecha. Sus referencias suelen dibujarse en horizontal.
+- Las líneas rodean las tarjetas. Varias pueden compartir un tramo del mismo hueco: al seleccionar un recurso se resaltan las suyas. Si mueves una tarjeta encima de otra y no queda paso, la línea cruza en directo.
+- AWS dibuja distinto las subredes públicas y las privadas. TerraDock usa el icono de pública si `map_public_ip_on_launch` es `true` o si su nombre lo dice («public», «pública»), y si no, el de privada. No sigue las tablas de rutas, que es lo que lo decide en AWS.
+- AWS no publica un icono de security group: lleva el escudo genérico de TerraDock.
+
+### Mover las líneas, deshacer y rehacer
+
+- Se arrastra un tramo de la línea hacia un lado. No puede quedar encima de un recurso: se detiene en su borde y salta al otro lado cuando el puntero lo pasa. Sí puede cruzar el título de una VPC o una subred. Doble clic la devuelve a la automática. Solo se mueve con el puntero, no con el teclado.
+- Si después mueves un recurso encima de una línea colocada a mano, esa línea vuelve a la automática mientras el recurso siga ahí.
+- Como las posiciones, las líneas colocadas a mano no se guardan en disco: se pierden al recargar la página, al abrir otro proyecto y al pulsar **Ordenar** (que se puede deshacer). Al cambiar el nombre de un recurso, sus líneas vuelven a la automática.
+- ⌘/Ctrl + Z en el diagrama deshace lo hecho en él: mover, **Ordenar**, crear un recurso o cambiar una propiedad en el inspector. Lo escrito en el código tiene su propio deshacer, con el cursor en el editor. Se recuerdan los últimos 100 cambios, hasta recargar o abrir otro proyecto.
+- Deshacer algo que cambió el código lo escribe en el archivo como cualquier otro cambio, con el autoguardado activo.
 
 ### Exportar el diagrama
 
 - Se exporta lo mismo que se ve, en el estado en que está: posiciones, contenedores, referencias, el nodo seleccionado, los recursos atenuados por la búsqueda y las marcas del emulador (`+ crear`, `✓ desplegado`…) si la pestaña Emulador las calculó. Los borradores sin guardar se exportan tal como los muestra el diagrama, y la banda superior lo indica.
 - Los valores `(sensible)` siguen ocultos: la tarjeta exportada usa el mismo texto que la del lienzo, y el valor real nunca entra en el archivo. Los nombres, los tipos, los CIDR y los demás literales visibles sí entran: revisa el archivo antes de compartirlo.
 - El SVG se genera desde el modelo del diagrama, no desde la pantalla: incluye los nodos que no están dibujados porque quedan fuera de la vista (con más de 150 recursos solo se dibuja lo visible). Lleva dentro Manrope e IBM Plex Mono (unos 75 KB) para verse igual en cualquier equipo. No incluye la miniatura, la leyenda ni los controles del lienzo.
+- Los iconos de AWS van dentro del archivo, sin modificar. Si publicas el diagrama, atribúyelos a Amazon Web Services.
 - El PNG se dibuja a 2× y se reduce si pasara de unos 16,7 millones de píxeles (o de 16 384 px por lado), para que el navegador pueda generarlo. Un diagrama muy grande sale con menos resolución; el SVG no tiene ese límite.
 - El ancho de los textos se aproxima: un nombre muy largo se recorta en el borde de la tarjeta igual que en el lienzo, pero el corte puede caer en otra letra.
 

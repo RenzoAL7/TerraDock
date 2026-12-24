@@ -1,20 +1,15 @@
 import {
   ArrowRight,
   ArrowUpRight,
-  Check,
-  Code2,
   Download as DownloadIcon,
-  FolderOpen,
   GitBranch,
-  LockKeyhole,
-  Network,
-  PencilLine,
-  Workflow,
 } from "lucide-react";
+import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url";
 import { Download, repository } from "./Download";
 import { EditorExample } from "./EditorExample";
 import fontLicensesUrl from "./font-licenses.txt?url";
 import { LogoMark } from "./LogoMark";
+import { ThemeToggle } from "./ThemeToggle";
 
 const documentation = `${repository}#readme`;
 const awsEmulator = "https://github.com/aws/aws-emulator";
@@ -43,68 +38,35 @@ function Header() {
             Documentación <ArrowUpRight size={13} aria-hidden="true" />
           </a>
         </nav>
-        <a className="source-link" href={repository}>
-          <GitBranch size={15} aria-hidden="true" />
-          <span>
-            Código abierto <span className="source-license">Licencia MIT</span>
-          </span>
-        </a>
+        <div className="header-actions">
+          <ThemeToggle />
+          <a className="source-link" href={repository}>
+            <GitBranch size={16} aria-hidden="true" />
+            <span>
+              Código abierto{" "}
+              <span className="source-license">Licencia MIT</span>
+            </span>
+          </a>
+        </div>
       </div>
     </header>
   );
 }
 
-/** Static terminal: the real commands to unpack and open TerraDock. */
-function Terminal() {
-  return (
-    <figure
-      className="terminal"
-      aria-label="Terminal: descomprimir TerraDock y abrirlo en la carpeta de tu Terraform"
-    >
-      <div className="terminal-bar" aria-hidden="true">
-        <span className="terminal-dot" />
-        <span className="terminal-dot" />
-        <span className="terminal-dot" />
-        <span className="terminal-title">bash</span>
-      </div>
-      <pre>
-        <code>
-          <span className="terminal-comment">
-            # Descomprime el binario de tu plataforma
-          </span>
-          {"\n"}tar -xzf terradock_darwin_arm64.tar.gz{"\n\n"}
-          <span className="terminal-comment">
-            # Ábrelo desde la carpeta con tus archivos .tf
-          </span>
-          {"\n"}cd infra <span className="terminal-op">&amp;&amp;</span>{" "}
-          /ruta/a/terradock
-        </code>
-      </pre>
-      <figcaption className="terminal-status">
-        <span className="terminal-led" aria-hidden="true" />
-        TerraDock en 127.0.0.1:7331 · código ↔ diagrama sincronizados
-      </figcaption>
-    </figure>
-  );
-}
-
-const works = ["Terraform", "OpenTofu", "Floci", "AWS Emulator", "HCL nativo"];
+const works = ["Terraform", "OpenTofu", "Floci", "AWS Emulator"];
 
 const steps = [
   {
-    icon: FolderOpen,
-    title: "Abre tu Terraform",
-    text: "Descarga TerraDock, ábrelo y elige una carpeta con archivos .tf. Tu configuración es el punto de partida.",
+    title: "Abre un ejemplo o tu carpeta",
+    text: "TerraDock trae proyectos de ejemplo para empezar. También abre cualquier carpeta con archivos .tf.",
   },
   {
-    icon: Network,
-    title: "Encuentra las conexiones",
-    text: "Explora los recursos declarados y sus referencias. Ve del diagrama al bloque de código que los define.",
+    title: "Mira qué describe el código",
+    text: "Cada recurso aparece en el diagrama, dentro de su red y unido a los que usa. Haz clic en uno y verás su bloque de código.",
   },
   {
-    icon: PencilLine,
-    title: "Edita con contexto",
-    text: "Cambia el código o las propiedades y el diagrama se actualiza al instante, en ambos sentidos.",
+    title: "Cámbialo y observa",
+    text: "Edita el código o las propiedades. El diagrama se actualiza mientras escribes, en ambos sentidos.",
   },
 ];
 
@@ -117,23 +79,15 @@ function HowItWorks() {
       tabIndex={-1}
     >
       <div className="section-heading">
-        <p className="eyebrow">CÓMO FUNCIONA</p>
-        <h2 id="how-title">Entiende antes de cambiar.</h2>
+        <h2 id="how-title">Cómo funciona</h2>
         <p>
-          El recorrido de la app local, desde el archivo hasta su arquitectura.
+          Leer Terraform cuesta cuando no ves lo que crea. TerraDock pone el
+          código y su arquitectura uno al lado del otro.
         </p>
       </div>
       <ol className="steps">
-        {steps.map(({ icon: Icon, title, text }, index) => (
+        {steps.map(({ title, text }) => (
           <li className="step" key={title}>
-            <div className="step-top">
-              <span className="step-icon">
-                <Icon size={22} aria-hidden="true" />
-              </span>
-              <span className="step-number" aria-hidden="true">
-                0{index + 1}
-              </span>
-            </div>
             <h3>{title}</h3>
             <p>{text}</p>
           </li>
@@ -148,43 +102,37 @@ function LocalDeploy() {
     <section className="deploy-section" aria-labelledby="deploy-title">
       <div className="page-width deploy-inner">
         <div className="deploy-copy">
-          <p className="eyebrow">DESPLIEGUE LOCAL</p>
-          <h2 id="deploy-title">
-            Plan, apply y destroy. <span>Sin tocar AWS.</span>
-          </h2>
+          <h2 id="deploy-title">Practica plan, apply y destroy sin AWS</h2>
           <p>
-            Elige el emulador: <a href="https://floci.io">Floci</a>, de código
-            abierto, o <a href={awsEmulator}>AWS Emulator</a>, el oficial de AWS
+            Recorre el ciclo completo de Terraform en un AWS simulado en tu
+            equipo. Sin cuenta, sin tarjeta y sin factura.
+          </p>
+          <p className="deploy-detail">
+            Elige <a href="https://floci.io">Floci</a>, de código abierto, o{" "}
+            <a href={awsEmulator}>AWS Emulator</a>, el oficial de AWS
             (experimental). TerraDock trabaja sobre una copia privada de tus
-            archivos y descarta tus credenciales reales.
+            archivos y descarta tus credenciales reales. Necesitas Docker.
           </p>
         </div>
-        <figure
-          className="deploy-card"
-          aria-label="Ejemplo del panel Emulador: plan con 15 recursos para crear y apply completado"
-        >
-          <div className="emulator-switch" aria-hidden="true">
-            <span>Floci</span>
-            <span className="active">
-              AWS Emulator <small>experimental</small>
-            </span>
-          </div>
-          <div className="plan-chips" aria-hidden="true">
-            <span className="chip-create">+15 crear</span>
-            <span className="chip-update">~0 actualizar</span>
-            <span className="chip-replace">±0 reemplazar</span>
-            <span className="chip-delete">−0 eliminar</span>
-          </div>
-          <pre aria-hidden="true">
+        <figure className="deploy-card">
+          <pre
+            tabIndex={0}
+            aria-label="Salida de ejemplo: un plan con 15 recursos para crear y su apply completado"
+          >
             <code>
-              $ terraform apply terradock.tfplan{"\n"}
-              aws_vpc.main: Creation complete{"\n"}
-              aws_lb.web: Creation complete{"\n"}
+              <span className="log-command">$ terraform plan</span>
+              {"\n"}Plan: 15 to add, 0 to change, 0 to destroy.{"\n\n"}
+              <span className="log-command">
+                $ terraform apply terradock.tfplan
+              </span>
+              {"\n"}aws_vpc.main: Creation complete
+              {"\n"}aws_lb.web: Creation complete{"\n"}
               <span className="log-ok">
                 Apply complete! Resources: 15 added.
               </span>
             </code>
           </pre>
+          <figcaption>Salida de ejemplo de la pestaña Emulador.</figcaption>
         </figure>
       </div>
     </section>
@@ -193,35 +141,43 @@ function LocalDeploy() {
 
 const currentFeatures = [
   {
-    title: "Código y arquitectura conectados",
-    text: "Recursos y referencias del módulo Terraform que abras en tu equipo.",
+    title: "Código y diagrama conectados",
+    text: "Recursos, variables y outputs de tu proyecto, con las referencias que los unen.",
   },
   {
     title: "Sincronización en tiempo real",
     text: "Lo que escribes en el código, en el inspector o en otro editor llega al diagrama al momento.",
   },
   {
-    title: "Diagnósticos y autoguardado",
-    text: "Errores de sintaxis, guardado automático de HCL válido y protección ante conflictos.",
+    title: "Crear recursos desde el diagrama",
+    text: "Elige un tipo de AWS y TerraDock escribe el bloque con sus atributos obligatorios.",
+  },
+  {
+    title: "Errores y guardado",
+    text: "Avisos de sintaxis, guardado automático solo de HCL válido y borradores que se recuperan si cierras la pestaña.",
   },
   {
     title: "Despliegue local con Floci o AWS Emulator",
     text: "Plan, apply y destroy contra un AWS simulado en tu equipo, sin tocar tu cuenta real.",
   },
+  {
+    title: "Todo en tu equipo",
+    text: "Sin cuentas ni servicio alojado. Tus archivos no salen de tu máquina.",
+  },
 ];
 
 const plannedFeatures = [
   {
-    title: "Borradores recuperables",
-    text: "Recuperar los cambios sin guardar después de cerrar el navegador o reiniciar el equipo.",
+    title: "Módulos locales",
+    text: "Entrar en los módulos de tu proyecto y ver sus recursos.",
   },
   {
-    title: "Variables y módulos",
-    text: "Variables, locals, outputs y módulos locales visibles en el diagrama.",
+    title: "Importar planes",
+    text: "Abrir el plan de un proyecto real y revisar sus cambios en el diagrama.",
   },
   {
-    title: "Crear recursos desde el diagrama",
-    text: "Añadir y eliminar recursos compatibles, con vista previa del cambio en el código.",
+    title: "Gestión de archivos",
+    text: "Crear, renombrar y eliminar archivos .tf desde la interfaz.",
   },
 ];
 
@@ -235,30 +191,16 @@ function Features() {
     >
       <div className="page-width">
         <div className="section-heading">
-          <p className="eyebrow">FUNCIONES Y ALCANCE</p>
-          <h2 id="features-title">Una base real. Un camino por delante.</h2>
-          <p>
-            TerraDock se ejecuta en tu equipo: sin cuentas, sin servicio alojado
-            y sin subir tus archivos. Esta web solo presenta el proyecto y una
-            demo.
-          </p>
+          <h2 id="features-title">Qué hace hoy y qué falta</h2>
         </div>
         <div className="feature-columns">
           <div className="feature-group available-features">
-            <div className="feature-group-heading">
-              <span className="availability-label">
-                <span className="status-dot" /> Disponible en la app local
-              </span>
-              <Code2 size={21} aria-hidden="true" />
-            </div>
+            <p className="feature-group-title">Disponible en la app local</p>
             <ul>
               {currentFeatures.map(({ title, text }) => (
                 <li key={title}>
-                  <Check size={17} aria-hidden="true" />
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{text}</p>
-                  </div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
                 </li>
               ))}
             </ul>
@@ -271,20 +213,12 @@ function Features() {
             </a>
           </div>
           <div className="feature-group planned-features">
-            <div className="feature-group-heading">
-              <span className="availability-label future-label">
-                En el roadmap
-              </span>
-              <Workflow size={21} aria-hidden="true" />
-            </div>
+            <p className="feature-group-title">En el roadmap</p>
             <ul>
               {plannedFeatures.map(({ title, text }) => (
                 <li key={title}>
-                  <span className="future-marker" aria-hidden="true" />
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{text}</p>
-                  </div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
                 </li>
               ))}
             </ul>
@@ -307,7 +241,7 @@ function Features() {
 
 export function LandingPage() {
   return (
-    <div className="nebula">
+    <div className="landing">
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
@@ -315,62 +249,40 @@ export function LandingPage() {
         <Header />
       </div>
       <main id="contenido" tabIndex={-1}>
-        <section className="hero page-width" aria-labelledby="hero-title">
+        <section className="page-width" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <h1 id="hero-title">
-              <span>Tu Terraform.</span>
-              <br />A la vista.
-            </h1>
-            <p className="hero-description">
-              Código HCL y diagrama de arquitectura, sincronizados en vivo.
-              Despliega en un AWS emulado en tu equipo: sin credenciales, sin
-              factura, sin riesgo para tu cuenta.
-            </p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="./demo/">
-                Probar demo <ArrowRight size={18} aria-hidden="true" />
-              </a>
-              <a className="button button-secondary" href="#descargar">
-                <DownloadIcon size={18} aria-hidden="true" /> Descargar
-              </a>
+            <h1 id="hero-title">Entiende tu código Terraform</h1>
+            <div>
+              <p className="hero-description">
+                Escribe el código y mira al momento la arquitectura que
+                describe. Para quien empieza con Terraform y la nube.
+              </p>
+              <div className="hero-actions">
+                <a className="button button-primary" href="./demo/">
+                  Probar demo <ArrowRight size={18} aria-hidden="true" />
+                </a>
+                <a className="button button-secondary" href="#descargar">
+                  <DownloadIcon size={18} aria-hidden="true" /> Descargar
+                </a>
+              </div>
+              <p className="hero-note">
+                La demo funciona en tu navegador, sin cuenta ni credenciales.
+              </p>
             </div>
-            <p className="hero-note">
-              <LockKeyhole size={14} aria-hidden="true" /> Prueba el editor con
-              un ejemplo, sin cuenta ni credenciales cloud.
-            </p>
           </div>
-          <div className="hero-terminal">
-            <Terminal />
-            <p className="terminal-note">
-              Un solo ejecutable para macOS, Linux y Windows (ARM64 y AMD64).
-            </p>
-          </div>
-        </section>
-
-        <div className="works-with">
-          <div className="page-width works-inner">
-            <p className="eyebrow">FUNCIONA CON</p>
-            <ul>
+          <EditorExample />
+          <p className="mobile-scroll-hint">
+            Desliza la muestra para ver el diagrama{" "}
+            <ArrowRight size={14} aria-hidden="true" />
+          </p>
+          <div className="works-with">
+            <p id="works-title">Funciona con</p>
+            <ul aria-labelledby="works-title">
               {works.map((name) => (
                 <li key={name}>{name}</li>
               ))}
             </ul>
           </div>
-        </div>
-
-        <section
-          className="example-section page-width"
-          aria-labelledby="example-title"
-        >
-          <div className="section-heading section-heading-left">
-            <p className="eyebrow eyebrow-blue">CÓDIGO ↔ ARQUITECTURA</p>
-            <h2 id="example-title">Escribe en un lado. Míralo en el otro.</h2>
-          </div>
-          <EditorExample />
-          <p className="mobile-scroll-hint">
-            Desliza la muestra para explorar ambos paneles{" "}
-            <ArrowRight size={13} aria-hidden="true" />
-          </p>
         </section>
 
         <HowItWorks />
@@ -379,13 +291,10 @@ export function LandingPage() {
         <Features />
 
         <section className="closing page-width" aria-labelledby="closing-title">
-          <h2 id="closing-title">
-            Abre tu carpeta <span>.tf</span>.
-          </h2>
-          <p>
-            Prueba la demo en el navegador o descarga el binario. Código
-            abierto, licencia MIT.
-          </p>
+          <div>
+            <h2 id="closing-title">Empieza con un ejemplo</h2>
+            <p>Gratis y de código abierto, con licencia MIT.</p>
+          </div>
           <div className="hero-actions">
             <a className="button button-primary" href="./demo/">
               Abrir la demo <ArrowRight size={18} aria-hidden="true" />
@@ -399,7 +308,7 @@ export function LandingPage() {
       <footer className="site-footer">
         <div className="page-width footer-inner">
           <Brand />
-          <p>Tu infraestructura, conectada con su código.</p>
+          <p>Contamos las visitas con Cloudflare, sin cookies.</p>
           <nav aria-label="Enlaces del proyecto">
             <a href={repository}>
               GitHub <ArrowUpRight size={13} aria-hidden="true" />
@@ -407,6 +316,7 @@ export function LandingPage() {
             <a href={documentation}>
               Documentación <ArrowUpRight size={13} aria-hidden="true" />
             </a>
+            <a href={awsIconsLicenseUrl}>Iconos de AWS</a>
             <a href={fontLicensesUrl}>Licencias de fuentes</a>
           </nav>
         </div>

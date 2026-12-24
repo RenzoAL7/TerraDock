@@ -1,4 +1,7 @@
-import { Code2, Cpu, FileCode2, Hexagon, Network } from "lucide-react";
+import { ArrowRight, FileCode2, Network } from "lucide-react";
+import instanceIcon from "../assets/aws/Arch_Amazon-EC2_64.svg";
+import vpcIcon from "../assets/aws/Arch_Amazon-Virtual-Private-Cloud_64.svg";
+import subnetIcon from "../assets/aws/Private-subnet_32.svg";
 
 const exampleCode = [
   "# payments-api / main.tf",
@@ -26,13 +29,12 @@ function CodeSample() {
         <span>
           <FileCode2 size={14} /> main.tf
         </span>
-        <span className="example-language">HCL</span>
       </div>
       <pre aria-label="Fragmento ilustrativo de Terraform: VPC, subnet e instancia EC2">
         <code>
           {exampleCode.map((line, index) => (
             <span
-              className={`code-line${index === 13 ? " code-highlight" : ""}`}
+              className={`code-line${index >= 11 ? " code-highlight" : ""}`}
               key={index}
             >
               <span className="line-number" aria-hidden="true">
@@ -63,9 +65,6 @@ function CodeSample() {
           ))}
         </code>
       </pre>
-      <div className="example-code-footer">
-        <Code2 size={13} /> Fragmento de configuración
-      </div>
     </div>
   );
 }
@@ -81,46 +80,33 @@ function ArchitectureSample() {
         <span>
           <Network size={14} /> Arquitectura
         </span>
-        <span className="example-language">AWS</span>
       </div>
       <div className="architecture-canvas">
-        <div className="architecture-label">
-          <span className="status-dot" /> Configuración declarada
-        </div>
         <div className="vpc-boundary">
           <div className="resource-heading">
-            <Hexagon size={18} />
-            <div>
-              <strong>VPC · main</strong>
-              <span>10.0.0.0/16</span>
-            </div>
+            <img src={vpcIcon} alt="" width={22} height={22} />
+            <span>
+              VPC <strong>main</strong>
+            </span>
+            <span>10.0.0.0/16</span>
           </div>
-          <div className="graph-connector" />
           <div className="subnet-boundary">
-            <div className="subnet-heading">
-              <Network size={14} />
-              <span>SUBNET · app</span>
-            </div>
-            <div className="subnet-cidr">10.0.1.0/24</div>
-            <div className="graph-connector" />
-            <div className="instance-node">
-              <span className="instance-icon">
-                <Cpu size={23} />
+            <div className="resource-heading">
+              <img src={subnetIcon} alt="" width={20} height={20} />
+              <span>
+                Subnet <strong>app</strong>
               </span>
+              <span>10.0.1.0/24</span>
+            </div>
+            <div className="instance-node">
+              <img src={instanceIcon} alt="" width={32} height={32} />
               <div>
                 <strong>api</strong>
-                <span>EC2 · t3.micro</span>
+                <span>EC2 instance, t3.micro</span>
               </div>
             </div>
-            <div className="node-reference">aws_instance.api</div>
           </div>
         </div>
-        <div className="graph-caption">
-          Una vista de lo que describe tu código.
-        </div>
-      </div>
-      <div className="example-graph-footer">
-        <span className="status-dot" /> 3 recursos declarados
       </div>
     </div>
   );
@@ -135,9 +121,7 @@ export function EditorExample() {
       aria-labelledby="example-caption"
     >
       <div className="example-topbar">
-        <span className="example-project">
-          <span className="project-dot" /> payments-api
-        </span>
+        <span className="example-project">payments-api</span>
         <span className="example-badge">Ejemplo estático</span>
       </div>
       <div
@@ -152,10 +136,9 @@ export function EditorExample() {
         </div>
       </div>
       <figcaption id="example-caption">
-        Vista ilustrativa del editor. No edita archivos ni representa
-        infraestructura desplegada.{" "}
+        <span>No edita archivos ni representa infraestructura desplegada.</span>
         <a className="text-link" href="./demo/">
-          Abrir demo interactiva →
+          Abrir demo interactiva <ArrowRight size={16} aria-hidden="true" />
         </a>
       </figcaption>
     </figure>

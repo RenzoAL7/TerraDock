@@ -92,7 +92,8 @@ export function buildGraph(
         id: e.id,
         source: e.source,
         target: e.target,
-        type: "smoothstep",
+        // Drawn around the cards: see layout/route.ts.
+        type: "routed",
         animated: false,
         // The canvas colors edges by class, for both themes; `style` keeps
         // the light colors that the SVG/PNG export draws.
@@ -103,8 +104,9 @@ export function buildGraph(
           opacity: selected && !active ? 0.2 : 0.65,
         },
         data: { reason: e.label },
-        // The selected resource's references go over the cards they cross:
-        // under one, they would seem to start or end at it.
+        // The selected resource's references go on top. Lines only cross a
+        // card that was dragged over another; under it, they would seem to
+        // start or end there.
         zIndex: active ? 4 : 2,
       };
     });
@@ -128,6 +130,11 @@ export const categoryNames: Record<string, string> = {
   provider: "Proveedores",
   other: "Otros",
 };
+const ACRONYMS = new Set(
+  "acl acm alb api db dns ebs ec2 ecr ecs efs eip eks elb iam ip kms lb nat rds s3 sns sqs ssm vpc vpn waf".split(
+    " ",
+  ),
+);
 export function shortType(type: string) {
   const names: Record<string, string> = {
     aws_vpc: "VPC",
@@ -142,13 +149,20 @@ export function shortType(type: string) {
     aws_route_table: "Route table",
     aws_route: "Route",
     aws_nat_gateway: "NAT gateway",
+    aws_eip: "Elastic IP",
     variable: "Variable",
     local: "Valor local",
     output: "Salida",
     provider: "Proveedor",
     module: "Módulo",
   };
-  return names[type] ?? type.replace(/^aws_/, "").replaceAll("_", " ");
+  if (Object.hasOwn(names, type)) return names[type];
+  const words = type
+    .replace(/^aws_/, "")
+    .split("_")
+    .map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word))
+    .join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**
@@ -227,6 +241,8 @@ export function scopeMeta(r: Resource, childCount: number): [string, string] {
     az = r.properties.find((p) => p.name === "availability_zone");
   return [
     String(cidr?.value ?? cidr?.expression ?? ""),
-    az ? String(az.value ?? az.expression) : `${childCount} recursos`,
+    az
+      ? String(az.value ?? az.expression)
+      : `${childCount} ${childCount === 1 ? "recurso" : "recursos"}`,
   ];
 }

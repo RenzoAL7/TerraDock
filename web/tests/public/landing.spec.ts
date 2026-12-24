@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { publishedPolicy } from "./policy";
 import { publicDevPort } from "../../ports";
 
 test("development entry resolves the public components and fonts", async ({
@@ -15,7 +16,7 @@ test("development entry resolves the public components and fonts", async ({
   });
   await page.goto(`http://127.0.0.1:${publicDevPort}/`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Tu Terraform.",
+    "Entiende tu código Terraform",
   );
   await page.evaluate(() => document.fonts.ready);
   await expect(
@@ -45,7 +46,7 @@ test("serves only public assets without APIs, remote dependencies or browser err
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Tu Terraform.",
+    "Entiende tu código Terraform",
   );
   await page.locator("#ejemplo").scrollIntoViewIfNeeded();
   await expect(page.locator("#ejemplo")).toBeInViewport();
@@ -105,11 +106,7 @@ test("explains availability and gives every link a real destination", async ({
     await page
       .locator(".planned-features li h3")
       .evaluateAll((items) => items.map((item) => item.textContent)),
-  ).toEqual([
-    "Borradores recuperables",
-    "Variables y módulos",
-    "Crear recursos desde el diagrama",
-  ]);
+  ).toEqual(["Módulos locales", "Importar planes", "Gestión de archivos"]);
   // TerraDock is a local tool: the site must not promise accounts,
   // hosted workspaces or cloud execution.
   const text = (await page.locator("body").innerText()).toLowerCase();
@@ -122,7 +119,10 @@ test("explains availability and gives every link a real destination", async ({
     "Próximamente",
   ])
     expect(text, phrase).not.toContain(phrase.toLowerCase());
-  await expect(page.locator("header").getByRole("button")).toHaveCount(0);
+  // The only button of the header switches the theme.
+  await expect(page.locator("header").getByRole("button")).toHaveAccessibleName(
+    "Usar tema oscuro",
+  );
   await expect(
     page.locator("form, input, textarea, [contenteditable=true]"),
   ).toHaveCount(0);
@@ -139,6 +139,10 @@ test("explains availability and gives every link a real destination", async ({
       const response = await request.get(new URL(href!, page.url()).href);
       expect(response.ok()).toBe(true);
       expect(await response.text()).toContain("SIL OPEN FONT LICENSE");
+    } else if (href!.includes("aws-icons-license-")) {
+      const response = await request.get(new URL(href!, page.url()).href);
+      expect(response.ok()).toBe(true);
+      expect(await response.text()).toContain("CC BY-ND 2.0");
     } else if (href === "./demo/") {
       const response = await request.get(new URL(href, page.url()).href);
       expect(response.ok()).toBe(true);
@@ -185,7 +189,7 @@ test("keyboard navigation reaches the content and opens the interactive demo", a
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/demo\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Del código a la arquitectura.",
+    "payments-api",
   );
 });
 
@@ -272,3 +276,102 @@ test("offers a download for every operating system and architecture", async ({
   await expect(section.getByText("Después de descargar")).toBeVisible();
   await expect(section.getByText("¿Qué necesitas?")).toBeVisible();
 });
+
+test("opens in light, and the chosen theme follows to the demo", async ({
+  page,
+}) => {
+  // Whatever the system prefers: the site is light until the visitor asks.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const root = page.locator("html");
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(root).toHaveAttribute("data-theme", "light");
+  expect(await background()).toBe("rgb(255, 255, 255)");
+  await page.getByRole("button", { name: "Usar tema oscuro" }).click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  const dark = await background();
+  expect(dark).not.toBe("rgb(255, 255, 255)");
+  await page.getByRole("link", { name: "Probar demo", exact: true }).click();
+  await expect(page).toHaveURL(/\/demo\/$/);
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  expect(await background()).toBe(dark);
+  await page.getByRole("button", { name: "Usar tema claro" }).click();
+  await page.getByRole("button", { name: "Más opciones" }).click();
+  await page.getByRole("link", { name: "Volver a la portada" }).click();
+  await expect(root).toHaveAttribute("data-theme", "light");
+});
+
+test("the policy lets Cloudflare count visits, and nothing else go out", async ({
+  page,
+  baseURL,
+}) => {
+  const site = "https://terradock.renzoaguilar.dev";
+  const beacon = "https://static.cloudflareinsights.com/beacon.min.js/v1";
+  const sent: string[] = [];
+  // Everything is answered here: what does not arrive, the policy stopped.
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    const headers = { "access-control-allow-origin": "*" };
+    if (url.href === beacon)
+      return route.fulfill({
+        headers,
+        contentType: "text/javascript",
+        body: 'navigator.sendBeacon("/cdn-cgi/rum", "{}");',
+      });
+    if (url.href !== `${site}/`) {
+      sent.push(url.href);
+      return route.fulfill({ headers, body: "" });
+    }
+    const response = await route.fetch({ url: `${baseURL}/` });
+    return route.fulfill({
+      response,
+      headers: {
+        "content-type": "text/html",
+        "content-security-policy":
+          response.headers()["content-security-policy"] ??
+          (await publishedPolicy()),
+      },
+      body: (await response.text()).replace(
+        "</body>",
+        `<script type="module" crossorigin src="${beacon}"></script></body>`,
+      ),
+    });
+  });
+  await page.goto(`${site}/`);
+  await expect.poll(() => sent).toContain(`${site}/cdn-cgi/rum`);
+  const outcomes = await page.evaluate(() =>
+    Promise.all(
+      ["/release.json", "https://example.com/"].map((url) =>
+        fetch(url).then(
+          () => "sent",
+          () => "blocked",
+        ),
+      ),
+    ),
+  );
+  expect(outcomes).toEqual(["blocked", "blocked"]);
+});
+
+for (const path of ["/", "/demo/"]) {
+  test(`${path} has a title, a description and an image for shared links`, async ({
+    page,
+    request,
+  }) => {
+    await page.goto(path);
+    const meta = (name: string) =>
+      page.locator(`meta[property="${name}"]`).getAttribute("content");
+    expect(await meta("og:title")).toContain("TerraDock");
+    expect(await meta("og:description")).toBeTruthy();
+    expect(new URL((await meta("og:url"))!).pathname).toBe(path);
+    const image = new URL((await meta("og:image"))!);
+    const response = await request.get(image.pathname);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toBe("image/png");
+    // Width and height, from the PNG header.
+    const bytes = await response.body();
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([
+      1200, 630,
+    ]);
+  });
+}

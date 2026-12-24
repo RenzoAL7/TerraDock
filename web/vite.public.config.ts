@@ -7,10 +7,21 @@ import { publicDevPort, publicPreviewPort } from "./ports";
 export default defineConfig({
   root: fileURLToPath(new URL("./public-site", import.meta.url)),
   base: "./",
-  publicDir: false,
+  // Only what needs a fixed address, such as the image for shared links.
+  publicDir: "public",
   appType: "mpa",
   plugins: [react()],
-  server: { host: "127.0.0.1", port: publicDevPort, strictPort: true },
+  server: {
+    host: "127.0.0.1",
+    port: publicDevPort,
+    strictPort: true,
+    // The demo offers the same example as the app.
+    fs: {
+      allow: [".", "../examples/web-app"].map((path) =>
+        fileURLToPath(new URL(path, import.meta.url)),
+      ),
+    },
+  },
   preview: { host: "127.0.0.1", port: publicPreviewPort, strictPort: true },
   build: {
     assetsInlineLimit: 0,

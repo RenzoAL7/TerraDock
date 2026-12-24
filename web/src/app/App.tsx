@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type CSSProperties,
   lazy,
   Suspense,
@@ -8,6 +9,7 @@ import {
   useState,
 } from "react";
 import {
+  ArrowLeftRight,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -23,6 +25,8 @@ import {
   Network,
   PanelLeft,
   Plus,
+  Redo2,
+  Undo2,
   Rocket,
   Search,
   ShieldCheck,
@@ -49,14 +53,27 @@ import { deployMarks, useFloci } from "../features/deploy/useFloci";
 import {
   ArchitectureCanvas,
   ResourceIcon,
+  type ArrangeChange,
 } from "../features/architecture/ArchitectureCanvas";
+import type { Arrangement } from "../features/architecture/arrangement";
+import { rebase } from "../features/editor/rebase";
+import {
+  EMPTY,
+  keep,
+  record,
+  redone,
+  undone,
+  type History as DiagramSteps,
+  type Step,
+  type TextStep,
+} from "./history";
 import { AnalysisPanel } from "../features/analysis/AnalysisPanel";
 import { CommandPalette } from "../features/command/CommandPalette";
 import type { Command } from "../features/command/commands";
 import { Explorer } from "../features/explorer/Explorer";
 import { LogoMark } from "../landing/LogoMark";
 import { Splitter } from "../components/Splitter";
-import { MOD } from "../lib/platform";
+import { MOD, REDO_KEYS } from "../lib/platform";
 import { toggleTheme, useTheme } from "./theme";
 import {
   insideRoot,
@@ -78,6 +95,7 @@ import {
 import type { DiskBasis } from "../features/editor/ConflictDiff";
 import { Dialog } from "../components/Dialog";
 import { download } from "../lib/download";
+import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url&no-inline";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url&no-inline";
 import editorLicensesUrl from "../features/editor/editor-licenses.txt?url&no-inline";
 import fontLicensesUrl from "../landing/font-licenses.txt?url&no-inline";
@@ -96,8 +114,11 @@ const ConflictDiff = lazy(() => import("../features/editor/ConflictDiff"));
 type View = "architecture" | "code" | "split" | "analysis" | "deploy";
 const AUTOSAVE_KEY = "terradock.autosave";
 const AUTOSAVE_DELAY = 600;
+/** Percentage of the split view that the diagram takes. */
 const SPLIT_KEY = "terradock.split";
-/** The two views with the diagram: alone, or with the code at its right. */
+const DIAGRAM_SHARE = 56;
+const SIDES_KEY = "terradock.sides";
+/** The two views with the diagram: alone, or beside the code. */
 type Home = Extract<View, "architecture" | "split">;
 const HOME_KEY = "terradock.view";
 const isWide = () => window.matchMedia("(min-width: 901px)").matches;
@@ -112,6 +133,7 @@ function readHome(): Home {
     return "split";
   }
 }
+const swapLabel = "Intercambiar código y diagrama";
 const VIEWS = [
   { id: "architecture", label: "Arquitectura", icon: Network },
   { id: "code", label: "Código", icon: Code2 },
@@ -122,9 +144,17 @@ const VIEWS = [
 function readSplit() {
   try {
     const value = Number(localStorage.getItem(SPLIT_KEY));
-    return value >= 25 && value <= 75 ? value : 56;
+    return value >= 25 && value <= 75 ? value : DIAGRAM_SHARE;
   } catch {
-    return 56;
+    return DIAGRAM_SHARE;
+  }
+}
+/** Code on the left and diagram on the right, unless the user swapped them. */
+function readCodeFirst() {
+  try {
+    return localStorage.getItem(SIDES_KEY) !== "diagram-code";
+  } catch {
+    return true;
   }
 }
 function readAutosave() {
@@ -148,9 +178,8 @@ interface Created {
   id: string;
   path: string;
   projectId: string;
-  /** File text before the block was added; null for a new file. */
-  before: string | null;
-  after: string;
+  /** Its step in the history; null for a new file. */
+  step: TextStep | null;
 }
 function without<T>(items: Record<string, T>, key: string) {
   const next = { ...items };
@@ -196,7 +225,20 @@ export default function App() {
     [creatingDraft, setCreatingDraft] = useState(false),
     [palette, setPalette] = useState(false);
   const theme = useTheme();
+  const themeLabel = theme === "dark" ? "Usar tema claro" : "Usar tema oscuro";
   const [split, setSplit] = useState(readSplit);
+  const [codeFirst, setCodeFirst] = useState(readCodeFirst);
+  const swapSides = () => {
+    setCodeFirst(!codeFirst);
+    try {
+      localStorage.setItem(
+        SIDES_KEY,
+        codeFirst ? "diagram-code" : "code-diagram",
+      );
+    } catch {
+      /* preference is optional */
+    }
+  };
   const [recent, setRecent] = useState(readRecent);
   // The create dialog shows its own failures; the app-wide banner stays free.
   const [createError, setCreateError] = useState("");
@@ -206,6 +248,28 @@ export default function App() {
   const placed = useCallback(
     (id: string) => setPlaceId((current) => (current === id ? "" : current)),
     [],
+  );
+  // What was done in the diagram, to undo and redo it.
+  const [history, setHistory] = useState<DiagramSteps>(EMPTY);
+  const historyRef = useRef(history);
+  const changeHistory = useCallback((next: DiagramSteps) => {
+    historyRef.current = next;
+    setHistory(next);
+  }, []);
+  const remember = useCallback(
+    (step: Step) => changeHistory(record(historyRef.current, step)),
+    [changeHistory],
+  );
+  const restoreArrangement = useRef<((a: Arrangement) => void) | null>(null);
+  const arranged = useCallback(
+    (change: ArrangeChange) =>
+      remember({ kind: "layout", at: Date.now(), ...change }),
+    [remember],
+  );
+  const replaced = useCallback(
+    () =>
+      changeHistory(keep(historyRef.current, (step) => step.kind === "text")),
+    [changeHistory],
   );
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [properties, setProperties] = useState<Record<string, PropertyDraft>>(
@@ -338,6 +402,15 @@ export default function App() {
             draftsRef.current = next;
             urgentPreview.current = true;
             setDrafts(next);
+            remember({
+              kind: "text",
+              label: `cambiar ${property.name}`,
+              key: `${target.id}:${property.name}`,
+              at: Date.now(),
+              path: target.file,
+              before: before.content,
+              after: result.content,
+            });
             return "";
           } catch (reason) {
             return errorMessage(reason);
@@ -348,76 +421,153 @@ export default function App() {
       applyQueue.current = job.catch(() => "");
       return job;
     },
-    [],
+    [remember],
   );
 
   // Diagram → code: append a new resource to the file draft, like an
   // inspector edit. The draft reaches disk through autosave or a save, with
   // the usual revision check.
-  const createDraft = useCallback((path: string, spec: NewResource) => {
-    const job = applyQueue.current.then(async () => {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        // Read the file on every attempt: our own autosave may land during
-        // the request, clearing the draft and advancing the revision.
-        const before = liveFile(projectRef.current, draftsRef.current, path);
-        if (!before) return { error: "El archivo ya no está disponible." };
-        try {
-          const result = await liveApi.resourceDraft(
-            before.projectId,
-            path,
-            before.content,
-            before.baseRevision,
-            spec,
-          );
-          const now = liveFile(projectRef.current, draftsRef.current, path);
-          // Typing in the editor during the request: retry on fresh text.
-          if (!sameText(before, now)) continue;
-          const next = withDraft(
-            draftsRef.current,
-            path,
-            result.content,
-            now.file,
-            now.projectId,
-          );
-          draftsRef.current = next;
-          urgentPreview.current = true;
-          setDrafts(next);
-          return {
-            error: "",
-            line: result.line,
-            created: {
-              id: `${spec.type}.${spec.name}`,
+  const createDraft = useCallback(
+    (path: string, spec: NewResource) => {
+      const job = applyQueue.current.then(async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          // Read the file on every attempt: our own autosave may land during
+          // the request, clearing the draft and advancing the revision.
+          const before = liveFile(projectRef.current, draftsRef.current, path);
+          if (!before) return { error: "El archivo ya no está disponible." };
+          try {
+            const result = await liveApi.resourceDraft(
+              before.projectId,
               path,
-              projectId: now.projectId,
+              before.content,
+              before.baseRevision,
+              spec,
+            );
+            const now = liveFile(projectRef.current, draftsRef.current, path);
+            // Typing in the editor during the request: retry on fresh text.
+            if (!sameText(before, now)) continue;
+            const next = withDraft(
+              draftsRef.current,
+              path,
+              result.content,
+              now.file,
+              now.projectId,
+            );
+            draftsRef.current = next;
+            urgentPreview.current = true;
+            setDrafts(next);
+            const id = `${spec.type}.${spec.name}`;
+            const step: TextStep = {
+              kind: "text",
+              label: `crear ${id}`,
+              at: Date.now(),
+              path,
               before: before.content,
               after: result.content,
-            },
-          };
-        } catch (reason) {
-          // The revision we sent went stale because a save landed meanwhile:
-          // the next attempt sends the new one.
-          const now = liveFile(projectRef.current, draftsRef.current, path);
-          if (
-            reason instanceof ApiError &&
-            reason.code === "revision_conflict" &&
-            now &&
-            now.baseRevision !== before.baseRevision
-          )
-            continue;
-          return { error: errorMessage(reason) };
+              created: id,
+            };
+            remember(step);
+            return {
+              error: "",
+              line: result.line,
+              created: { id, path, projectId: now.projectId, step },
+            };
+          } catch (reason) {
+            // The revision we sent went stale because a save landed meanwhile:
+            // the next attempt sends the new one.
+            const now = liveFile(projectRef.current, draftsRef.current, path);
+            if (
+              reason instanceof ApiError &&
+              reason.code === "revision_conflict" &&
+              now &&
+              now.baseRevision !== before.baseRevision
+            )
+              continue;
+            return { error: errorMessage(reason) };
+          }
         }
+        return {
+          error:
+            "El código cambió mientras se creaba el recurso. Vuelve a intentarlo.",
+        };
+      });
+      applyQueue.current = job.then(
+        () => "",
+        () => "",
+      );
+      return job;
+    },
+    [remember],
+  );
+
+  // Undo and redo of a change in the text. If the file changed since, only
+  // that change is taken out of it (or put back), like a merge.
+  const replaceText = useCallback(
+    (path: string, from: string, to: string): Promise<string> => {
+      const job = applyQueue.current.then(async () => {
+        // An autosave may be in flight: go on top of what it writes, or it
+        // would land later and bring back what was undone.
+        for (
+          let save = inFlight.current;
+          save?.path === path;
+          save = inFlight.current
+        )
+          await save.done;
+        const now = liveFile(projectRef.current, draftsRef.current, path);
+        if (!now) return `${path} ya no está disponible.`;
+        const merged = rebase(from, to, now.content);
+        if (!merged.clean)
+          return `Esa parte de ${path} cambió después. Corrígela en el código.`;
+        const next = withDraft(
+          draftsRef.current,
+          path,
+          merged.text,
+          now.file,
+          now.projectId,
+        );
+        draftsRef.current = next;
+        urgentPreview.current = true;
+        setDrafts(next);
+        return "";
+      });
+      applyQueue.current = job.catch(() => "");
+      return job;
+    },
+    [],
+  );
+  const applyStep = useCallback(
+    (step: Step, back: boolean) => {
+      const [from, to] = back
+        ? [step.after, step.before]
+        : [step.before, step.after];
+      changeHistory((back ? undone : redone)(historyRef.current, step));
+      if (step.kind === "layout") {
+        restoreArrangement.current?.(to as Arrangement);
+        return;
       }
-      return {
-        error:
-          "El código cambió mientras se creaba el recurso. Vuelve a intentarlo.",
-      };
-    });
-    applyQueue.current = job.then(
-      () => "",
-      () => "",
-    );
-    return job;
-  }, []);
+      if (back && step.created) {
+        setCreated(null);
+        setSelected((id) => (id === step.created ? "" : id));
+      }
+      void replaceText(step.path, from as string, to as string).then(
+        (message) => {
+          if (!message) return;
+          setError(message);
+          // It can no longer be done or undone: the others still can.
+          changeHistory(keep(historyRef.current, (s) => s !== step));
+        },
+      );
+    },
+    [changeHistory, replaceText, setError],
+  );
+  const undo = useCallback(() => {
+    const step = historyRef.current.past.at(-1);
+    if (step) applyStep(step, true);
+  }, [applyStep]);
+  const redo = useCallback(() => {
+    const step = historyRef.current.future[0];
+    if (step) applyStep(step, false);
+  }, [applyStep]);
 
   // A created resource is centered once the live view includes it, after the
   // canvas has fitted the split view it may have just switched to.
@@ -490,14 +640,27 @@ export default function App() {
         setPalette(true);
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement;
+      // Text fields and the code editor have their own undo.
       if (
         target.closest(
           "input, textarea, select, [contenteditable], .monaco-editor",
         )
       )
         return;
+      const letter = e.key.toLowerCase();
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        (letter === "z" || letter === "y")
+      ) {
+        if (view !== "architecture" && view !== "split") return;
+        e.preventDefault();
+        if (letter === "y" || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const next = VIEWS[Number(e.key) - 1];
       if (next) setView(next.id);
       else if (e.key.toLowerCase() === "n") {
@@ -512,7 +675,7 @@ export default function App() {
     // Capture: the code editor would otherwise take ⌘/Ctrl + K for itself.
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [ready]);
+  }, [ready, view, undo, redo]);
   // Local folders opened here, whatever opened them, are offered again later.
   const localPath = project?.mode === "local" ? project.path : "";
   const localName = project?.name ?? "";
@@ -701,12 +864,16 @@ export default function App() {
       );
       if (!next) return;
       setCreating(false);
-      setCreated({
-        id,
+      setCreated({ id, path: request.path, projectId: next.id, step: null });
+      remember({
+        kind: "text",
+        label: `crear ${id}`,
+        at: Date.now(),
         path: request.path,
-        projectId: next.id,
-        before: null,
-        after: "",
+        before: "",
+        after:
+          next.files.find((file) => file.path === request.path)?.content ?? "",
+        created: id,
       });
       showCreated(id, request.path, 1);
       return;
@@ -724,40 +891,6 @@ export default function App() {
     } finally {
       setCreatingDraft(false);
     }
-  };
-  /** Remove the block just created, if the file still ends exactly with it. */
-  const undoCreate = async (entry: Created) => {
-    setCreated(null);
-    // An autosave of the block may be in flight: undo on top of what it
-    // writes, or it would land after the undo and keep the block on disk.
-    for (
-      let save = inFlight.current;
-      save?.path === entry.path;
-      save = inFlight.current
-    )
-      await save.done;
-    const current = projectRef.current;
-    const saved = current?.files.find((f) => f.path === entry.path);
-    if (!current || !saved || entry.before === null) return;
-    const base = draftsRef.current[entry.path];
-    const text = base?.projectId === current.id ? base.content : saved.content;
-    if (current.id !== entry.projectId || text !== entry.after) {
-      setError(
-        `${entry.path} cambió después de crear ${entry.id}. Quita el bloque en el código.`,
-      );
-      return;
-    }
-    const next = withDraft(
-      draftsRef.current,
-      entry.path,
-      entry.before,
-      saved,
-      current.id,
-    );
-    draftsRef.current = next;
-    urgentPreview.current = true;
-    setDrafts(next);
-    setSelected((id) => (id === entry.id ? "" : id));
   };
   // A file can receive a new resource unless its draft is in conflict.
   const createTargets: CreateTarget[] = project.files
@@ -780,6 +913,7 @@ export default function App() {
     else action();
   };
   const adopt = (next: Project) => {
+    changeHistory(EMPTY);
     setCreated(null);
     setPlaceId("");
     setDrafts({});
@@ -830,6 +964,7 @@ export default function App() {
       setExamples(false);
     }
   };
+  const canvasShown = view === "architecture" || view === "split";
   // Built only while the palette is open.
   const commands = (): Command[] => [
     ...VIEWS.map((v, i) => ({
@@ -849,6 +984,30 @@ export default function App() {
       icon: <Plus size={16} />,
       run: startCreate,
     },
+    ...(canvasShown && history.past.length
+      ? [
+          {
+            id: "undo",
+            group: "Acciones" as const,
+            label: `Deshacer: ${history.past.at(-1)!.label}`,
+            shortcut: `${MOD} Z`,
+            icon: <Undo2 size={16} />,
+            run: undo,
+          },
+        ]
+      : []),
+    ...(canvasShown && history.future.length
+      ? [
+          {
+            id: "redo",
+            group: "Acciones" as const,
+            label: `Rehacer: ${history.future[0].label}`,
+            shortcut: REDO_KEYS,
+            icon: <Redo2 size={16} />,
+            run: redo,
+          },
+        ]
+      : []),
     {
       id: "open",
       group: "Acciones",
@@ -864,10 +1023,22 @@ export default function App() {
       icon: <BookOpen size={16} />,
       run: () => setExamples(true),
     },
+    ...(view === "split"
+      ? [
+          {
+            id: "swap-sides",
+            group: "Acciones" as const,
+            label: swapLabel,
+            keywords: "lados izquierda derecha mover",
+            icon: <ArrowLeftRight size={16} />,
+            run: swapSides,
+          },
+        ]
+      : []),
     {
       id: "theme",
       group: "Acciones",
-      label: theme === "dark" ? "Usar tema claro" : "Usar tema oscuro",
+      label: themeLabel,
       keywords: "apariencia color modo",
       icon: theme === "dark" ? <Sun size={16} /> : <Moon size={16} />,
       run: toggleTheme,
@@ -1065,6 +1236,72 @@ export default function App() {
     </div>
   );
 
+  const canvas = (
+    <ArchitectureCanvas
+      resources={live.resources}
+      edges={live.edges}
+      selected={selected}
+      query={query}
+      onSelect={(id) => selectResource(id, true)}
+      focus={focus}
+      resetKey={`${project.id}:${view}`}
+      project={project.id}
+      created={placeId}
+      onPlaced={placed}
+      marks={marks}
+      projectName={project.name}
+      unsavedFiles={
+        live.live
+          ? Object.values(drafts).filter((d) => d.projectId === project.id)
+              .length
+          : 0
+      }
+      onCreate={startCreate}
+      onArrange={arranged}
+      onReplaced={replaced}
+      restore={restoreArrangement}
+      history={{
+        undo: history.past.at(-1)?.label,
+        redo: history.future[0]?.label,
+        onUndo: undo,
+        onRedo: redo,
+      }}
+    />
+  );
+  const diagramPane = <Fragment key="diagram">{canvas}</Fragment>;
+  const codePane = <Fragment key="code">{editor}</Fragment>;
+  const divider = (
+    <Splitter
+      key="divider"
+      label={codeFirst ? "Tamaño del código" : "Tamaño del diagrama"}
+      value={codeFirst ? 100 - split : split}
+      initial={codeFirst ? 100 - DIAGRAM_SHARE : DIAGRAM_SHARE}
+      onChange={(first) => setSplit(codeFirst ? 100 - first : first)}
+    />
+  );
+  const swap = (
+    <button
+      key="swap"
+      className="icon-button swap-sides"
+      aria-label={swapLabel}
+      title={swapLabel}
+      onClick={swapSides}
+    >
+      <ArrowLeftRight size={14} />
+    </button>
+  );
+  // Keyed: changing the view or the sides moves a pane without mounting it
+  // again, so the code keeps its scroll and the diagram its zoom.
+  const panes =
+    view === "split"
+      ? codeFirst
+        ? [codePane, divider, diagramPane, swap]
+        : [diagramPane, divider, codePane, swap]
+      : view === "architecture"
+        ? [diagramPane]
+        : view === "code"
+          ? [codePane]
+          : [];
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -1112,6 +1349,14 @@ export default function App() {
             <Search size={18} />
           </button>
           <button
+            className="icon-button"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <button
             className="top-button open-folder"
             onClick={() => switchWorkspace(() => setFolder(true))}
           >
@@ -1136,10 +1381,6 @@ export default function App() {
             <button onClick={() => setExamples(true)}>
               <BookOpen size={16} /> Ejemplos
             </button>
-            <button onClick={toggleTheme}>
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-              {theme === "dark" ? "Usar tema claro" : "Usar tema oscuro"}
-            </button>
             <button onClick={openHelp}>
               <CircleHelp size={16} /> Ayuda
             </button>
@@ -1159,12 +1400,14 @@ export default function App() {
         <div className="global-message created-message" role="status">
           <Check size={16} />
           <span>
-            {created.before === null
+            {created.step === null
               ? `Se creó ${created.path} con ${created.id}.`
               : `Se añadió ${created.id} al final de ${created.path}.`}
           </span>
-          {created.before !== null && (
-            <button onClick={() => void undoCreate(created)}>Deshacer</button>
+          {created.step && history.past.includes(created.step) && (
+            <button onClick={() => applyStep(created.step!, true)}>
+              Deshacer
+            </button>
           )}
           <button aria-label="Cerrar aviso" onClick={() => setCreated(null)}>
             <X size={15} />
@@ -1282,40 +1525,14 @@ export default function App() {
           )}
           <div
             className={`view-content ${view === "split" ? "split-content" : ""}`}
-            style={{ "--split": split } as CSSProperties}
+            style={
+              {
+                "--split": split,
+                "--first": codeFirst ? 100 - split : split,
+              } as CSSProperties
+            }
           >
-            {(view === "architecture" || view === "split") && (
-              <ArchitectureCanvas
-                resources={live.resources}
-                edges={live.edges}
-                selected={selected}
-                query={query}
-                onSelect={(id) => selectResource(id, true)}
-                focus={focus}
-                resetKey={`${project.id}:${view}`}
-                project={project.id}
-                created={placeId}
-                onPlaced={placed}
-                marks={marks}
-                projectName={project.name}
-                unsavedFiles={
-                  live.live
-                    ? Object.values(drafts).filter(
-                        (d) => d.projectId === project.id,
-                      ).length
-                    : 0
-                }
-                onCreate={startCreate}
-              />
-            )}
-            {view === "split" && (
-              <Splitter
-                label="Tamaño del diagrama"
-                value={split}
-                onChange={setSplit}
-              />
-            )}
-            {(view === "code" || view === "split") && editor}
+            {panes}
             {view === "deploy" && (
               <DeployPanel
                 status={floci.status}
@@ -1483,6 +1700,8 @@ export default function App() {
                   [`${MOD} K`, "Buscar un recurso, un archivo o una acción"],
                   ["1 – 5", "Cambiar de vista"],
                   ["N", "Crear un recurso"],
+                  [`${MOD} Z`, "Deshacer el último cambio del diagrama"],
+                  [REDO_KEYS, "Rehacer lo que deshiciste"],
                   [`${MOD} S`, "Guardar el archivo abierto en el editor"],
                   ["?", "Abrir esta ayuda"],
                 ] as const
@@ -1560,6 +1779,10 @@ export default function App() {
               ,{" "}
               <a href={editorLicensesUrl} target="_blank" rel="noreferrer">
                 licencias del editor (Monaco, Codicons)
+              </a>
+              ,{" "}
+              <a href={awsIconsLicenseUrl} target="_blank" rel="noreferrer">
+                iconos oficiales de AWS
               </a>{" "}
               y{" "}
               <a href={fontLicensesUrl} target="_blank" rel="noreferrer">
