@@ -93,6 +93,7 @@ export function CreateResourceDialog({
   resources,
   files,
   defaultFile,
+  singleFile = false,
   preferred,
   busy,
   error,
@@ -102,6 +103,8 @@ export function CreateResourceDialog({
   resources: Resource[];
   files: CreateTarget[];
   defaultFile: string;
+  /** There is no other file to choose, nor a disk to save to (the demo). */
+  singleFile?: boolean;
   /** Selected declaration, offered first for reference arguments. */
   preferred: string;
   busy: boolean;
@@ -216,22 +219,24 @@ export function CreateResourceDialog({
               />
             )}
           </Field>
-          <Field label="Archivo">
-            {(props) => (
-              <select
-                {...props}
-                value={file}
-                onChange={(e) => setFile(e.target.value)}
-              >
-                {files.map((f) => (
-                  <option key={f.path} value={f.path} disabled={!!f.blocked}>
-                    {f.blocked ? `${f.path} (${f.blocked})` : f.path}
-                  </option>
-                ))}
-                <option value={NEW_FILE}>Archivo nuevo…</option>
-              </select>
-            )}
-          </Field>
+          {!singleFile && (
+            <Field label="Archivo">
+              {(props) => (
+                <select
+                  {...props}
+                  value={file}
+                  onChange={(e) => setFile(e.target.value)}
+                >
+                  {files.map((f) => (
+                    <option key={f.path} value={f.path} disabled={!!f.blocked}>
+                      {f.blocked ? `${f.path} (${f.blocked})` : f.path}
+                    </option>
+                  ))}
+                  <option value={NEW_FILE}>Archivo nuevo…</option>
+                </select>
+              )}
+            </Field>
+          )}
           {creatingFile && (
             <Field label="Nombre del archivo nuevo" error={fileProblem}>
               {(props) => (
@@ -295,7 +300,7 @@ export function CreateResourceDialog({
           <span>
             {creatingFile
               ? `Se escribirá en el archivo nuevo ${fileName} al crear el recurso.`
-              : `Se añadirá al final de ${file}, sin tocar el resto. Se guarda como cualquier otro cambio.`}
+              : `Se añadirá al final de ${file}, sin tocar el resto.${singleFile ? "" : " Se guarda como cualquier otro cambio."}`}
           </span>
           <pre>
             {`resource "${template.type}" "${name}" {\n`}

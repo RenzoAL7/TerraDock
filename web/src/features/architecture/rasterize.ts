@@ -1,6 +1,7 @@
 import manropeUrl from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url";
 import plexRegularUrl from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
 import plexMediumUrl from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2?url";
+import { awsSvgs } from "../../lib/awsSvgs";
 import { fileSlug } from "../../lib/download";
 import { diagramToSvg, type DiagramToSvgInput } from "./exportDiagram";
 
@@ -9,11 +10,12 @@ export type ExportFormat = "svg" | "png";
 /** Builds the file for "Exportar": the SVG with fonts inside, or its PNG. */
 export async function exportDiagram(
   format: ExportFormat,
-  input: Omit<DiagramToSvgInput, "fontsCss">,
+  input: Omit<DiagramToSvgInput, "fontsCss" | "awsSvgs">,
 ): Promise<{ blob: Blob; name: string }> {
   const { svg, width, height } = diagramToSvg({
     ...input,
     fontsCss: await embeddedFontsCss(),
+    awsSvgs,
   });
   const name = `${fileSlug(input.caption.project)}-arquitectura.${format}`;
   if (format === "svg")

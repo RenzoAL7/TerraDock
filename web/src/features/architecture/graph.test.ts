@@ -338,6 +338,9 @@ describe("architecture graph (grid)", () => {
     expect(shortType("local")).toBe("Valor local");
     expect(shortType("output")).toBe("Salida");
     expect(shortType("provider")).toBe("Proveedor");
+    expect(shortType("aws_iam_role")).toBe("IAM role");
+    expect(shortType("aws_lambda_function")).toBe("Lambda function");
+    expect(shortType("aws_lb_target_group")).toBe("LB target group");
     expect(categoryNames.variable).toBe("Variables");
     expect(categoryNames.provider).toBe("Proveedores");
   });

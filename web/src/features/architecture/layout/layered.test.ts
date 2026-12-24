@@ -10,6 +10,7 @@ import {
   reference,
   resource,
   shuffled,
+  webApp,
 } from "./testFixtures";
 
 const layered = (
@@ -27,6 +28,43 @@ describe("layered layout", () => {
       const again = layered(shuffled(resources, seed), shuffled(edges, seed));
       expect(positionsById(again.nodes)).toEqual(first);
     }
+  });
+
+  it("mirrors a VPC around its middle", () => {
+    const { resources, edges } = webApp();
+    const { nodes } = layered(resources, edges);
+    const at = (id: string) => nodes.find((n) => n.id === id)!;
+    const middle = (id: string) =>
+      at(id).position.x + Number(at(id).style!.width) / 2;
+    const axis = middle("aws_security_group.load_balancer");
+    for (const id of [
+      "aws_security_group.application",
+      "aws_security_group.database",
+      "aws_internet_gateway.main",
+    ])
+      expect(middle(id), id).toBe(axis);
+    for (const kind of ["private", "public"]) {
+      const a = middle(`aws_subnet.${kind}_a`),
+        b = middle(`aws_subnet.${kind}_b`);
+      // Same distance to the middle, and in the order a person expects.
+      expect(axis - a, kind).toBe(b - axis);
+      expect(a).toBeLessThan(b);
+      expect(at(`aws_subnet.${kind}_a`).position.y).toBe(
+        at(`aws_subnet.${kind}_b`).position.y,
+      );
+    }
+    // Under it, what the VPC feeds and the loose resources share the axis.
+    const center = middle("aws_vpc.main");
+    expect(Math.abs(center - middle("aws_db_instance.postgres"))).toBeLessThan(
+      2,
+    );
+    expect(Math.abs(center - middle("aws_s3_bucket.assets"))).toBeLessThan(2);
+    expect(
+      Math.abs(
+        center * 2 - middle("aws_lb.web") - middle("aws_db_subnet_group.main"),
+      ),
+    ).toBeLessThan(3);
+    expect(overlapping(nodes)).toEqual([]);
   });
 
   it("keeps providers, variables and locals in columns on the left and outputs on the right", () => {

@@ -9,6 +9,8 @@ import {
   GAP,
   laneOf,
   LEAF,
+  minSize,
+  PAD,
   ROOT,
   type Point,
   type Size,
@@ -23,6 +25,11 @@ const RIGHT_LANE = 4;
 const LANE_SEP = 48;
 /** Width/height ratio the packed rows of disconnected parts aim for. */
 const ASPECT = 1.6;
+
+/** Larger connected parts keep dagre's places, with their short references. */
+const SYMMETRIC_NODES = 30;
+/** Rows up to this many nodes try every order (120). */
+const SYMMETRIC_ROW = 5;
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -82,6 +89,114 @@ export function liftEdges(
       ),
     ]),
   );
+}
+
+function permutations<T>(items: T[]): T[][] {
+  if (items.length < 2) return [items];
+  return items.flatMap((item, i) =>
+    permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [
+      item,
+      ...rest,
+    ]),
+  );
+}
+
+/**
+ * The order of a row that reads best around its middle: first the fewest
+ * crossed references, then equal widths on both sides, then by name.
+ */
+function balanced(
+  row: string[],
+  widthOf: (id: string) => number,
+  crossings: (order: string[]) => number = () => 0,
+): string[] {
+  if (row.length < 2 || row.length > SYMMETRIC_ROW) return row;
+  let best = row,
+    bestCost = [Infinity, Infinity, Infinity];
+  for (const order of permutations([...row].sort(byText))) {
+    let uneven = 0,
+      unsorted = 0;
+    for (let i = 0; i < order.length; i++) {
+      uneven += Math.abs(
+        widthOf(order[i]) - widthOf(order[order.length - 1 - i]),
+      );
+      for (let j = i + 1; j < order.length; j++)
+        if (byText(order[i], order[j]) > 0) unsorted++;
+    }
+    const cost = [crossings(order), uneven, unsorted];
+    const k = cost.findIndex((value, i) => value !== bestCost[i]);
+    if (k >= 0 && cost[k] < bestCost[k]) {
+      best = order;
+      bestCost = cost;
+    }
+  }
+  return best;
+}
+
+/** References that cross between two neighboring rows. */
+function crossingsBetween(
+  above: string[],
+  below: string[],
+  pairs: [string, string][],
+): number {
+  const top = new Map(above.map((id, i) => [id, i])),
+    bottom = new Map(below.map((id, i) => [id, i]));
+  const lines = pairs
+    .map(([a, b]) => [top.get(a) ?? top.get(b), bottom.get(b) ?? bottom.get(a)])
+    .filter(
+      (l): l is [number, number] => l[0] !== undefined && l[1] !== undefined,
+    );
+  let count = 0;
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j < lines.length; j++)
+      if ((lines[i][0] - lines[j][0]) * (lines[i][1] - lines[j][1]) < 0)
+        count++;
+  return count;
+}
+
+/**
+ * Centers every rank of a part on the same axis, so both sides mirror each
+ * other. The ranks and their heights are dagre's. Returns the new width.
+ */
+function mirror(
+  positions: Map<string, Point>,
+  sizes: Map<string, Size>,
+  pairs: [string, string][],
+): number {
+  const rows = new Map<number, string[]>();
+  for (const [id, p] of positions) {
+    const middle = Math.round(p.y + sizes.get(id)!.height / 2);
+    // Rounding may leave one pixel between nodes of the same rank.
+    const key = [middle, middle - 1, middle + 1].find((y) => rows.has(y));
+    if (key === undefined) rows.set(middle, [id]);
+    else rows.get(key)!.push(id);
+  }
+  const ranks = [...rows]
+    .sort(([a], [b]) => a - b)
+    .map(([, ids]) =>
+      ids.sort((a, b) => positions.get(a)!.x - positions.get(b)!.x),
+    );
+  const widthOf = (id: string) => sizes.get(id)!.width;
+  const rowWidth = (row: string[]) =>
+    row.reduce((sum, id) => sum + widthOf(id) + NODE_SEP, -NODE_SEP);
+  const width = Math.max(...ranks.map(rowWidth));
+  ranks.forEach((rank, i) => {
+    ranks[i] = balanced(
+      rank,
+      widthOf,
+      (order) =>
+        (i ? crossingsBetween(ranks[i - 1], order, pairs) : 0) +
+        (i + 1 < ranks.length
+          ? crossingsBetween(order, ranks[i + 1], pairs)
+          : 0),
+    );
+    let x = (width - rowWidth(ranks[i])) / 2;
+    for (const id of ranks[i]) {
+      positions.set(id, { x: Math.round(x), y: positions.get(id)!.y });
+      x += widthOf(id) + NODE_SEP;
+    }
+  });
+  return width;
 }
 
 /** Connected parts of the siblings, each laid out top to bottom with dagre. */
@@ -165,17 +280,26 @@ function layoutParts(
     return {
       ids: members,
       positions,
-      width: Math.round(maxX - minX),
+      width:
+        members.length <= SYMMETRIC_NODES
+          ? mirror(positions, sizes, pairsOf.get(r) ?? [])
+          : Math.round(maxX - minX),
       height: Math.round(maxY - minY),
     };
   });
 }
 
 /**
- * Packs parts in rows from `origin`, largest first, in rows about ASPECT
- * times wider than tall. Returns the right edge used.
+ * Packs parts in centered rows from `origin`, largest first, in rows about
+ * ASPECT times wider than tall and at least `minWidth` wide. Parts much lower
+ * than a row go under it, not at its side. Returns the right edge used.
  */
-function pack(parts: Part[], origin: Point, out: Map<string, Point>): number {
+function pack(
+  parts: Part[],
+  origin: Point,
+  out: Map<string, Point>,
+  minWidth = 0,
+): number {
   if (!parts.length) return origin.x;
   const sorted = [...parts].sort(
     (a, b) =>
@@ -187,27 +311,42 @@ function pack(parts: Part[], origin: Point, out: Map<string, Point>): number {
     (sum, p) => sum + (p.width + GAP.x) * (p.height + GAP.y),
     0,
   );
-  const rowWidth = Math.max(
+  const limit = Math.max(
     ...sorted.map((p) => p.width),
     Math.sqrt(area * ASPECT),
   );
-  let x = 0,
-    y = 0,
-    rowHeight = 0,
-    right = 0;
+  const widthOf = (row: Part[]) =>
+    row.reduce((sum, p) => sum + p.width + GAP.x, -GAP.x);
+  const rows: Part[][] = [];
   for (const part of sorted) {
-    if (x > 0 && x + part.width > rowWidth) {
-      x = 0;
-      y += rowHeight + GAP.y;
-      rowHeight = 0;
-    }
-    for (const [id, p] of part.positions)
-      out.set(id, { x: origin.x + x + p.x, y: origin.y + y + p.y });
-    right = Math.max(right, x + part.width);
-    x += part.width + GAP.x;
-    rowHeight = Math.max(rowHeight, part.height);
+    const row = rows.at(-1);
+    if (
+      row &&
+      widthOf(row) + GAP.x + part.width <= limit &&
+      part.height * 2 >= Math.max(...row.map((p) => p.height))
+    )
+      row.push(part);
+    else rows.push([part]);
   }
-  return origin.x + right;
+  const width = Math.max(minWidth, ...rows.map(widthOf));
+  let y = origin.y;
+  for (const row of rows) {
+    const byName = new Map(row.map((part) => [part.ids[0], part]));
+    const height = Math.max(...row.map((p) => p.height));
+    let x = origin.x + (width - widthOf(row)) / 2;
+    for (const id of balanced(
+      [...byName.keys()],
+      (key) => byName.get(key)!.width,
+    )) {
+      const part = byName.get(id)!;
+      const top = y + (height - part.height) / 2;
+      for (const [node, p] of part.positions)
+        out.set(node, { x: Math.round(x + p.x), y: Math.round(top + p.y) });
+      x += part.width + GAP.x;
+    }
+    y += height + GAP.y;
+  }
+  return origin.x + width;
 }
 
 /**
@@ -216,7 +355,8 @@ function pack(parts: Part[], origin: Point, out: Map<string, Point>): number {
  * each as a single box for its parent; dagre's compound mode is not used.
  * At the top level, providers, variables and locals keep their own columns
  * on the left and outputs on the right, ordered by where their neighbors
- * are. The input order does not change the result.
+ * are. Rows are centered, with equal nodes on both sides, so a diagram reads
+ * the same way left and right. The input order does not change the result.
  */
 export function layeredLayout(
   nodes: ResourceNode[],
@@ -258,8 +398,13 @@ export function layeredLayout(
       const right = pack(parts, start, positions);
       placeLanes(lanes, left, right, edges, positions, sizes, byId);
     } else {
-      pack(parts, CONTENT, positions);
       const node = byId.get(container)!;
+      pack(
+        parts,
+        CONTENT,
+        positions,
+        minSize(node).width - CONTENT.x - PAD.right,
+      );
       sizes.set(
         container,
         fitFrame(

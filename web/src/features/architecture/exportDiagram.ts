@@ -1,10 +1,4 @@
-import {
-  getSmoothStepPath,
-  Position,
-  type Edge,
-  type Node,
-} from "@xyflow/react";
-import type { LucideIcon } from "lucide-react";
+import type { Edge, Node } from "@xyflow/react";
 import type { DeployMark } from "../deploy/useFloci";
 import {
   escapeXml as esc,
@@ -12,6 +6,7 @@ import {
   iconSymbol,
   markStyle,
   scopeIconColor,
+  type IconSpec,
 } from "./diagramIcons";
 import {
   cardDetail,
@@ -20,6 +15,8 @@ import {
   shortType,
   type ResourceNodeData,
 } from "./graph";
+import { absoluteBoxes, type Box, type Point } from "./layout/geometry";
+import { routeEdges, routePath } from "./layout/route";
 
 /** What the band at the top of an export says about the view and its scope. */
 export interface ExportCaption {
@@ -40,6 +37,8 @@ export interface DiagramToSvgInput {
   caption: ExportCaption;
   /** `@font-face` rules with data: URLs, so the file draws the same anywhere. */
   fontsCss?: string;
+  /** Official AWS icons as SVG, by name; without them, generic ones. */
+  awsSvgs?: Record<string, string>;
 }
 
 export interface DiagramSvg {
@@ -48,55 +47,19 @@ export interface DiagramSvg {
   height: number;
 }
 
-interface Box {
-  node: Node<ResourceNodeData>;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+interface Icons {
+  /** The ones drawn so far, by name: each is written once. */
+  used: Map<string, IconSpec>;
+  images?: Record<string, string>;
 }
-
-type Icons = Map<string, LucideIcon>;
 
 const MARGIN = 40;
 const BAND = 78;
 const SANS = "'Manrope Variable', Manrope, 'Segoe UI', Arial, sans-serif";
 const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
 const n = (value: number) => String(Math.round(value * 10) / 10);
-const size = (value: unknown, fallback: number) => {
-  const v = Number(value);
-  return Number.isFinite(v) && v > 0 ? v : fallback;
-};
 /** Rough width of a text in the card fonts, to place marks after it. */
 const textWidth = (text: string, px: number) => text.length * px * 0.58;
-
-/** Absolute boxes: positions are relative to the parent chain. */
-function boxes(nodes: Node<ResourceNodeData>[]): Box[] {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const absolute = new Map<string, { x: number; y: number }>();
-  const at = (
-    node: Node<ResourceNodeData>,
-    seen = 0,
-  ): { x: number; y: number } => {
-    const known = absolute.get(node.id);
-    if (known) return known;
-    const parent = node.parentId ? byId.get(node.parentId) : undefined;
-    // A broken or cyclic parent chain is drawn from the root instead.
-    const base = parent && seen < 64 ? at(parent, seen + 1) : { x: 0, y: 0 };
-    const point = { x: base.x + node.position.x, y: base.y + node.position.y };
-    absolute.set(node.id, point);
-    return point;
-  };
-  return nodes.map((node) => ({
-    node,
-    ...at(node),
-    width: size(node.style?.width ?? node.width ?? node.measured?.width, 214),
-    height: size(
-      node.style?.height ?? node.height ?? node.measured?.height,
-      96,
-    ),
-  }));
-}
 
 function text(x: number, y: number, content: string, attrs: string): string {
   return `<text x="${n(x)}" y="${n(y)}" ${attrs}>${esc(content)}</text>`;
@@ -137,8 +100,8 @@ function repeat(resource: ResourceNodeData["resource"], x: number, y: number) {
 
 function card({ node, x, y, width, height }: Box, icons: Icons): string {
   const r = node.data.resource;
-  const icon = iconFor(r);
-  icons.set(icon.name, icon.Icon);
+  const icon = iconFor(r, icons.images);
+  icons.used.set(icon.name, icon);
   const kind = shortType(r.type);
   const muted = node.data.muted ? ' opacity="0.3"' : "";
   const stroke = node.selected
@@ -148,8 +111,10 @@ function card({ node, x, y, width, height }: Box, icons: Icons): string {
     `<g data-id="${esc(node.id)}" data-kind="resource"${muted}>` +
     `<svg x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" viewBox="0 0 ${n(width)} ${n(height)}" overflow="hidden">` +
     `<rect x="0.5" y="0.5" width="${n(width - 1)}" height="${n(height - 1)}" rx="7" fill="#ffffff" ${stroke}/>` +
-    `<rect x="14" y="12" width="23" height="23" rx="4" fill="${icon.background}"/>` +
-    `<use href="#icon-${esc(icon.name)}" x="15.5" y="13.5" width="20" height="20" color="${icon.color}"/>` +
+    (icon.image
+      ? `<use href="#icon-${esc(icon.name)}" x="14" y="12" width="23" height="23"/>`
+      : `<rect x="14" y="12" width="23" height="23" rx="4" fill="${icon.background}"/>` +
+        `<use href="#icon-${esc(icon.name)}" x="15.5" y="13.5" width="20" height="20" color="${icon.color}"/>`) +
     text(45, 27, kind, `font-family="${SANS}" font-size="9" fill="#8b9aab"`) +
     repeat(r, 45 + textWidth(kind, 9) + 8, 16.5) +
     (node.data.mark
@@ -176,8 +141,8 @@ function card({ node, x, y, width, height }: Box, icons: Icons): string {
 function scope({ node, x, y, width, height }: Box, icons: Icons): string {
   const r = node.data.resource;
   const vpc = r.type === "aws_vpc";
-  const icon = iconFor(r);
-  icons.set(icon.name, icon.Icon);
+  const icon = iconFor(r, icons.images);
+  icons.used.set(icon.name, icon);
   const pad = vpc ? { x: 18, y: 16 } : { x: 14, y: 13 };
   const [cidr, detail] = scopeMeta(r, node.data.childCount);
   const type = shortType(r.type);
@@ -236,24 +201,14 @@ function scope({ node, x, y, width, height }: Box, icons: Icons): string {
   );
 }
 
-function edgePath(edge: Edge, byId: Map<string, Box>): string {
-  const source = byId.get(edge.source),
-    target = byId.get(edge.target);
-  if (!source || !target) return "";
-  const [d] = getSmoothStepPath({
-    sourceX: source.x + source.width / 2,
-    sourceY: source.y + source.height,
-    sourcePosition: Position.Bottom,
-    targetX: target.x + target.width / 2,
-    targetY: target.y,
-    targetPosition: Position.Top,
-  });
+function edgePath(edge: Edge, points: Point[] | undefined): string {
+  if (!points) return "";
   const style = edge.style ?? {};
   const stroke = String(style.stroke ?? "#a0b4c7");
-  const width = size(style.strokeWidth, 1.2);
+  const width = Number(style.strokeWidth) > 0 ? Number(style.strokeWidth) : 1.2;
   const opacity = Number(style.opacity ?? 0.65);
   return (
-    `<path data-edge="${esc(edge.id)}" d="${esc(d)}" fill="none" ` +
+    `<path data-edge="${esc(edge.id)}" d="${esc(routePath(points))}" fill="none" ` +
     `stroke="${esc(stroke)}" stroke-width="${n(width)}" ` +
     `stroke-opacity="${n(Number.isFinite(opacity) ? opacity : 0.65)}"/>`
   );
@@ -320,9 +275,15 @@ export function diagramToSvg({
   edges,
   caption,
   fontsCss,
+  awsSvgs,
 }: DiagramToSvgInput): DiagramSvg {
-  const all = boxes(nodes);
-  const byId = new Map(all.map((box) => [box.node.id, box]));
+  const all = absoluteBoxes(nodes);
+  // The lines as the canvas shows them, also the ones moved by hand.
+  const shown = (edge: Edge) => edge.data?.points as Point[] | undefined;
+  const routes = routeEdges(
+    nodes,
+    edges.filter((edge) => !shown(edge)),
+  );
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -338,18 +299,20 @@ export function diagramToSvg({
   const left = minX - MARGIN;
   const top = minY - MARGIN - BAND;
   const height = maxY - top + MARGIN;
-  const icons: Icons = new Map();
+  const icons: Icons = { used: new Map(), images: awsSvgs };
   // Containers first, then references, then cards on top, like the canvas.
   const scopes = all
     .filter((b) => b.node.type === "scope")
     .map((b) => scope(b, icons));
-  const paths = edges.map((edge) => edgePath(edge, byId)).filter(Boolean);
+  const paths = edges
+    .map((edge) => edgePath(edge, shown(edge) ?? routes.get(edge.id)))
+    .filter(Boolean);
   const cards = all
     .filter((b) => b.node.type !== "scope")
     .map((b) => card(b, icons));
-  const symbols = [...icons]
+  const symbols = [...icons.used]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([name, Icon]) => iconSymbol(name, Icon))
+    .map(([, icon]) => iconSymbol(icon))
     .join("");
   const style = fontsCss ? `<style>${esc(fontsCss)}</style>` : "";
   const svg =

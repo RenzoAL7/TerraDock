@@ -1,0 +1,20 @@
+AWS Architecture Icons
+======================
+
+The AWS icons in TerraDock are the official AWS Architecture Icons
+(https://aws.amazon.com/architecture/icons/), by Amazon Web Services, Inc.
+
+Source: the icon package of that page, release 07/31/2025, SVG files with
+their original names. AWS allows customers and partners to use it to create
+architecture diagrams, which is what TerraDock draws with them.
+
+AWS Labs also publishes these icons in "AWS Icons for PlantUML", under Creative
+Commons Attribution-NoDerivs 2.0 Generic (CC BY-ND 2.0):
+https://github.com/awslabs/aws-icons-for-plantuml/tree/v23.1
+https://creativecommons.org/licenses/by-nd/2.0/
+
+The files are distributed unmodified. TerraDock only shows them at other sizes.
+
+AWS and the names and icons of its services are trademarks of Amazon.com, Inc.
+or its affiliates. TerraDock is an independent project: it is not affiliated
+with, sponsored or endorsed by Amazon Web Services.

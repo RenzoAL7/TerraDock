@@ -110,3 +110,41 @@ export function bottomUp(nodes: ResourceNode[]): (string | undefined)[] {
     undefined,
   ];
 }
+
+const sizeOr = (value: unknown, fallback: number) => {
+  const v = Number(value);
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+};
+
+/** A node with its place in the whole diagram. */
+export interface Box extends Rect {
+  node: ResourceNode;
+}
+
+/** Absolute boxes: positions are relative to the parent chain. */
+export function absoluteBoxes(nodes: ResourceNode[]): Box[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const absolute = new Map<string, { x: number; y: number }>();
+  const at = (node: ResourceNode, seen = 0): { x: number; y: number } => {
+    const known = absolute.get(node.id);
+    if (known) return known;
+    const parent = node.parentId ? byId.get(node.parentId) : undefined;
+    // A broken or cyclic parent chain is drawn from the root instead.
+    const base = parent && seen < 64 ? at(parent, seen + 1) : { x: 0, y: 0 };
+    const point = { x: base.x + node.position.x, y: base.y + node.position.y };
+    absolute.set(node.id, point);
+    return point;
+  };
+  return nodes.map((node) => ({
+    node,
+    ...at(node),
+    width: sizeOr(
+      node.style?.width ?? node.width ?? node.measured?.width,
+      LEAF.width,
+    ),
+    height: sizeOr(
+      node.style?.height ?? node.height ?? node.measured?.height,
+      LEAF.height,
+    ),
+  }));
+}

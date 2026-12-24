@@ -1,6 +1,7 @@
-/* The app shares its identity with the public site (landing/nebula.css):
-   violet for Terraform, blue for Docker. Every color is a token, defined once
-   per theme; the rules below never name a color. */
+/* The app shares its neutral surfaces with the public site
+   (landing/theme.css). Blue marks what is selected or linked; violet is left
+   to the logo and to the AWS icons that bring it. Every color is a token,
+   defined once per theme; the rules below never name a color. */
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
@@ -23,96 +24,102 @@
   --radius-lg: 12px;
 
   color-scheme: dark;
-  --bg: #090a1a;
-  --panel: #0c0e22;
-  --surface: #121530;
-  --surface-2: #1a1e41;
-  --hover: #8f7bff1c;
-  --line: #262a52;
-  --line-soft: #1b1e40;
-  --text: #eef0ff;
-  --muted: #b3b8d9;
-  --dim: #8b92bc;
-  --accent: #8f7bff;
-  --accent-text: #b7aaff;
-  --accent-strong: #6e56f8;
-  --accent-hover: #5d44ea;
-  --accent-soft: #8f7bff26;
-  --ok: #3ddc97;
-  --ok-text: #8ce8c0;
-  --ok-soft: #3ddc971c;
-  --warn: #f0b429;
-  --warn-text: #f3c979;
-  --warn-soft: #f0b4291c;
-  --danger: #ff6b81;
-  --danger-text: #ffa3b0;
-  --danger-soft: #ff6b811c;
-  --danger-strong: #c8304a;
-  --replace-text: #f0a8e6;
-  --replace-soft: #e879d81c;
-  --grid: #262a52;
-  --edge: #6a72a8;
-  --scope: #1318364d;
-  --scope-line: #4a5192;
-  --subnet: #0f234033;
-  --subnet-line: #2f6596;
-  --map-scope: #23284f;
-  --map-node: #7a82b8;
-  --map-mask: #090a1ab0;
+  --bg: #131519;
+  --panel: #181b20;
+  --surface: #1f2329;
+  --surface-2: #282d35;
+  --tab-active: #282d35;
+  --hover: #ffffff0d;
+  --line: #30353e;
+  --line-soft: #272b32;
+  --text: #eceef1;
+  --muted: #b2b8c2;
+  --dim: #8e95a1;
+  --accent: #6ea3d8;
+  --accent-text: #92b9e2;
+  --accent-soft: #6ea3d824;
+  --action: #eceef1;
+  --action-hover: #ffffff;
+  --on-action: #16191f;
+  --ok: #5fbf94;
+  --ok-text: #8fd3b1;
+  --ok-soft: #5fbf941c;
+  --warn: #d9a441;
+  --warn-text: #e2bd77;
+  --warn-soft: #d9a4411c;
+  --danger: #e5707f;
+  --danger-text: #f0a3aa;
+  --danger-soft: #e5707f1c;
+  --danger-strong: #b93848;
+  --replace-text: #d9a9d0;
+  --replace-soft: #d9a9d01c;
+  --grid: #2a2e36;
+  --edge: #6b7483;
+  --scope: #ffffff05;
+  --scope-line: #4a515d;
+  --subnet: #6ea3d80d;
+  --subnet-line: #3d556f;
+  --map-scope: #282d35;
+  --map-node: #7d8592;
+  --map-mask: #131519b0;
   --shadow: 0 12px 32px #0006;
-  --backdrop: #04051099;
-  --cat-network: #7db8ff;
-  --cat-compute: #ffb27a;
-  --cat-security: #7ddba6;
-  --cat-database: #c9b0ff;
-  --cat-storage: #6fe0d0;
-  --cat-neutral: #b3b8d9;
-  --cat-provider: #f0a8e6;
+  --backdrop: #0a0b0e99;
+  --cat-network: #92b9e2;
+  --cat-compute: #e0a878;
+  --cat-security: #8cc9a5;
+  --cat-database: #a9b4d8;
+  --cat-storage: #7fc4b8;
+  --cat-neutral: #b2b8c2;
+  --cat-provider: #d3a6c6;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f5fb;
+  --bg: #f5f6f8;
   --panel: #ffffff;
   --surface: #ffffff;
-  --surface-2: #eeeffa;
-  --hover: #5538d60f;
-  --line: #d9dbec;
-  --line-soft: #e8e9f4;
-  --text: #171933;
-  --muted: #464b6e;
-  --dim: #636990;
-  --accent: #6e56f8;
-  --accent-text: #5538d6;
-  --accent-soft: #6e56f81a;
-  --ok: #16a068;
-  --ok-text: #0b6b45;
-  --ok-soft: #16a0681a;
-  --warn: #c98a0b;
-  --warn-text: #7f5406;
-  --warn-soft: #f0b42926;
-  --danger: #d43d57;
-  --danger-text: #ab2440;
-  --danger-soft: #d43d5714;
-  --replace-text: #8f2f83;
-  --replace-soft: #b63fa714;
-  --grid: #d3d6e9;
-  --edge: #8f96bd;
-  --scope: #6e56f808;
-  --scope-line: #a9afd6;
-  --subnet: #2a86d60d;
-  --subnet-line: #8db9dd;
-  --map-scope: #dfe1f2;
-  --map-node: #9aa1c8;
-  --map-mask: #f4f5fbb0;
-  --shadow: 0 12px 32px #1719331f;
-  --backdrop: #17193366;
-  --cat-network: #1f6fbd;
-  --cat-compute: #b0560f;
-  --cat-security: #187a4b;
-  --cat-database: #6a45c4;
-  --cat-storage: #0d766a;
-  --cat-neutral: #565c82;
-  --cat-provider: #97348a;
+  --surface-2: #eff1f4;
+  --tab-active: #ffffff;
+  --hover: #16191f0a;
+  --line: #dcdfe5;
+  --line-soft: #e8eaee;
+  --text: #16191f;
+  --muted: #4b5361;
+  --dim: #636b79;
+  --accent: #2b629c;
+  --accent-text: #245a92;
+  --accent-soft: #2b629c14;
+  --action: #1b1f27;
+  --action-hover: #353b47;
+  --on-action: #ffffff;
+  --ok: #1f8a5b;
+  --ok-text: #19704a;
+  --ok-soft: #1f8a5b1a;
+  --warn: #b87d14;
+  --warn-text: #7d510b;
+  --warn-soft: #d9a44126;
+  --danger: #c33f4e;
+  --danger-text: #a32c36;
+  --danger-soft: #c33f4e14;
+  --replace-text: #84386f;
+  --replace-soft: #84386f14;
+  --grid: #d5d9e0;
+  --edge: #8f97a5;
+  --scope: #16191f05;
+  --scope-line: #b4bbc7;
+  --subnet: #2b629c0a;
+  --subnet-line: #a3bad2;
+  --map-scope: #e3e6eb;
+  --map-node: #9aa2b0;
+  --map-mask: #f5f6f8b0;
+  --shadow: 0 12px 32px #16191f1f;
+  --backdrop: #16191f59;
+  --cat-network: #2b629c;
+  --cat-compute: #9a5210;
+  --cat-security: #1f7049;
+  --cat-database: #4e5a8c;
+  --cat-storage: #1b6f66;
+  --cat-neutral: #565e6c;
+  --cat-provider: #84386f;
 }
 
 /* Base ---------------------------------------------------------------- */
@@ -251,11 +258,11 @@ pre {
   white-space: nowrap;
 }
 .button-primary {
-  background: var(--accent-strong);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
 }
 .button-primary:hover {
-  background: var(--accent-hover);
+  background: var(--action-hover);
 }
 .button-secondary {
   background: var(--surface);
@@ -376,7 +383,8 @@ pre {
   color: var(--text);
 }
 .view-tabs button.active {
-  background: var(--surface-2);
+  background: var(--tab-active);
+  box-shadow: 0 0 0 1px var(--line);
   color: var(--text);
 }
 .view-tabs small {
@@ -684,6 +692,27 @@ pre {
   border-radius: 6px;
   background: color-mix(in srgb, var(--cat) 15%, transparent);
 }
+/* Official AWS icons bring their own colors: no tinted square behind them. */
+.aws-icon {
+  display: block;
+  pointer-events: none;
+}
+.resource-icon:has(.aws-icon),
+.large-resource-icon:has(.aws-icon) {
+  background: none;
+}
+.resource-icon .aws-icon {
+  width: 24px;
+  height: 24px;
+}
+.large-resource-icon .aws-icon {
+  width: 36px;
+  height: 36px;
+}
+.scope-icon .aws-icon {
+  width: 20px;
+  height: 20px;
+}
 .node-kind {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -805,6 +834,32 @@ pre {
 .edge-faded .react-flow__edge-path {
   opacity: 0.3 !important;
 }
+.line-stretches path {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  touch-action: none;
+}
+.line-stretches .is-vertical {
+  cursor: ew-resize;
+}
+.line-stretches .is-horizontal {
+  cursor: ns-resize;
+}
+.react-flow__edge:has(.line-stretches:hover) .react-flow__edge-path,
+.react-flow__edge:has(.is-moving) .react-flow__edge-path {
+  stroke: var(--accent) !important;
+  stroke-width: 2.2 !important;
+  opacity: 1 !important;
+}
+.graph-surface {
+  container-type: inline-size;
+}
+.graph-surface:focus {
+  outline: none;
+}
 .react-flow__minimap {
   margin: 14px !important;
   border: 1px solid var(--line);
@@ -854,6 +909,12 @@ pre {
   height: 18px;
   margin: 0 4px;
   background: var(--line);
+}
+/* Without room for all of them: the wheel and two fingers also zoom. */
+@container (max-width: 400px) {
+  .canvas-controls .zoom-control {
+    display: none;
+  }
 }
 .canvas-controls .layout-button {
   padding: 0 9px;
@@ -1310,11 +1371,11 @@ pre {
   color: var(--text);
 }
 .editor-toolbar .save-file:enabled {
-  background: var(--accent-strong);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
 }
 .editor-toolbar .save-file:hover:enabled {
-  background: var(--accent-hover);
+  background: var(--action-hover);
 }
 .editor-toolbar .save-file:disabled {
   color: var(--dim);
@@ -1328,7 +1389,7 @@ pre {
 }
 .autosave-toggle input {
   margin: 0;
-  accent-color: var(--accent-strong);
+  accent-color: var(--accent);
 }
 .editor-content {
   flex: 1;
@@ -1348,7 +1409,10 @@ pre {
   margin-left: 3px;
   background: var(--accent);
 }
-/* Diagram on the left, code on the right; stacked on narrow windows. */
+/* Diagram and code, in the order the user chose; stacked on narrow windows. */
+.split-content {
+  position: relative;
+}
 .split-content .graph-surface {
   flex: var(--split, 56) 1 0;
 }
@@ -1375,7 +1439,32 @@ pre {
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
+/* Room for the swap button when the code is on the right. */
+.splitter + .editor-pane .file-tabs {
+  padding-left: 14px;
+}
+/* On the divider, level with the file tabs: clear of the code's scroll bar. */
+.swap-sides {
+  position: absolute;
+  z-index: 7;
+  top: 18px;
+  left: calc(var(--first, 44) * 1%);
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  transform: translate(-50%, -50%);
+}
+.swap-sides:hover:enabled {
+  background: var(--surface-2);
+}
 @media (max-width: 900px) {
+  .swap-sides {
+    top: calc(var(--first, 44) * 1%);
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
   .split-content {
     flex-direction: column;
   }
