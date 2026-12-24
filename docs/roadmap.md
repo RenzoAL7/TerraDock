@@ -81,6 +81,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 - [x] Vistas Arquitectura, Código y Dividida.
 - [x] Navegación de nodo a declaración y de declaración a nodo. En la vista dividida, el cursor selecciona el recurso y el nodo resalta su bloque.
 - [x] Inspector con valor o expresión, ubicación de origen y motivo cuando una propiedad no es editable visualmente.
+- [x] Explicación breve del bloque elegido, para quien empieza: qué es, sus propiedades habituales y por qué está conectado, con enlaces a la documentación oficial.
 - [x] Canvas con selección, zoom, desplazamiento, ajustar a pantalla, búsqueda y ordenado automático por capas (al abrir y con «Ordenar»), sin recolocar lo existente al editar.
 - [x] Estados separados: borrador sin guardar, guardando, sincronizado, analizando, gráfico desactualizado y validación.
 - [x] Panel de problemas con archivo, línea y explicación.

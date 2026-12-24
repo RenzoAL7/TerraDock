@@ -8,7 +8,7 @@ La demo es la ventana de la app: mismas vistas, mismo diagrama y mismo inspector
 
 1. Se abre con el código a la izquierda y el diagrama a la derecha. Cambia `t3.micro` por `t3.small`: la tarjeta se actualiza mientras escribes.
 2. Haz clic en un recurso: su bloque se marca en el código. Con el cursor dentro de otro bloque, se marca su recurso en el diagrama.
-3. En **Arquitectura**, elige la instancia `payments-api` y cambia `instance_type` en el inspector. El cambio se escribe en el código.
+3. En **Arquitectura**, elige la instancia `payments-api` y cambia `instance_type` en el inspector. El cambio se escribe en el código. Arriba, una frase dice qué es una instancia; **Saber más** explica sus propiedades y sus conexiones.
 4. **Crear recurso** añade un bloque al final de `main.tf`, con las referencias que elijas. **Deshacer** (o ⌘/Ctrl + Z) lo quita.
 5. Mueve recursos y líneas, y vuelve a colocarlos con **Ordenar**.
 6. En **⋯ → Ejemplos** (o en el nombre del proyecto) hay otros dos: dos subredes, y la aplicación web con la que se abre la app.

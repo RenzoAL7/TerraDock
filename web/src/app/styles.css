@@ -1227,6 +1227,53 @@ pre {
 .reference-item:disabled code {
   color: var(--dim);
 }
+/* What the block is, in plain words; the detail stays closed until asked. */
+.block-explanation {
+  padding: 0 16px 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.block-explanation summary {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 4px 0;
+  border-radius: 4px;
+  font-size: var(--t-sm);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.block-explanation summary:hover {
+  text-decoration: underline;
+}
+.block-explanation dl {
+  margin: 8px 0 0;
+  font-size: var(--t-sm);
+}
+.block-explanation dt {
+  font-family: var(--mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.block-explanation dd {
+  margin: 2px 0 12px;
+}
+.block-explanation dd code {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.block-explanation h3 {
+  margin: 16px 0 0;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+.block-explanation details p {
+  margin-top: 8px;
+  font-size: var(--t-sm);
+}
+.block-explanation a {
+  color: var(--accent-text);
+}
 /* Notices ------------------------------------------------------------- */
 .global-message,
 .conflict-banner,

@@ -53,6 +53,7 @@ TerraDock solo puede abrir la carpeta elegida y escucha solo en `127.0.0.1`. Tus
 ## Qué puedes hacer
 
 - **Ver tu arquitectura.** Cada recurso es un nodo dentro de su VPC o subred, y sus referencias son las conexiones. Variables, locals, outputs y proveedores también aparecen.
+- **Entender lo que ves.** Al elegir un recurso, el inspector dice en una o dos frases qué es y para qué sirve. **Saber más** explica sus propiedades, por qué está conectado con otros y enlaza la documentación oficial.
 - **Editar en ambos sentidos, en tiempo real.** El código, el inspector y cualquier otro editor (VS Code, vim…) actualizan el diagrama al instante, también con cientos de recursos ([mediciones](docs/performance.md)).
 - **Crear recursos desde el diagrama** con los tipos AWS más comunes y sus atributos obligatorios.
 - **Un diagrama que no se descoloca.** Se ordena por capas al abrir; mientras editas, nada cambia de sitio. **Ordenar** lo reordena cuando quieras. Las líneas rodean los recursos, y puedes arrastrarlas a otro sitio.

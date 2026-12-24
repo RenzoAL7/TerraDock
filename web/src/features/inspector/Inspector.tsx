@@ -4,6 +4,7 @@ import type { Project, Property, Resource } from "../../lib/types";
 import { ResourceIcon } from "../architecture/ArchitectureCanvas";
 import { hidesValue, SENSITIVE_TEXT } from "../../lib/sensitive";
 import { shortType } from "../architecture/graph";
+import { BlockExplanation } from "./BlockExplanation";
 
 /** Text typed in a field; it is applied to the code draft as you type. */
 export interface PropertyDraft {
@@ -139,6 +140,8 @@ export function Inspector({
         </span>
       </div>
       <div className="inspector-scroll">
+        {/* Keyed, so the detail starts closed for each block. */}
+        <BlockExplanation key={resource.id} resource={resource} />
         <section className="property-section">
           {!valid && (
             <p className="field-note">
