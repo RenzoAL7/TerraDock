@@ -65,6 +65,25 @@ type Finding struct {
 	Detail     string `json:"detail"`
 	File       string `json:"file"`
 	Line       int    `json:"line"`
+	// Practice is the ID of the practice that explains the same problem.
+	Practice string `json:"practice,omitempty"`
+}
+
+// Practice is the result of a documented good practice that applies to the
+// project: "ok", "improve" or "unknown" when the code alone does not tell.
+type Practice struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	// Targets are the declarations behind that result; none when it is met or
+	// when what is missing is not written anywhere yet.
+	Targets []PracticeTarget `json:"targets"`
+}
+
+// PracticeTarget never carries the value found: it may be a password.
+type PracticeTarget struct {
+	ResourceID string `json:"resourceId,omitempty"`
+	File       string `json:"file"`
+	Line       int    `json:"line"`
 }
 
 // Valid means the input has no HCL/declaration errors; it is not the result of
@@ -74,5 +93,6 @@ type Analysis struct {
 	Edges       []Edge       `json:"edges"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 	Findings    []Finding    `json:"findings"`
+	Practices   []Practice   `json:"practices"`
 	Valid       bool         `json:"valid"`
 }

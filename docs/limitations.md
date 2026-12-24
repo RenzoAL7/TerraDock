@@ -125,7 +125,7 @@ Las propiedades no compatibles se editan desde el código. Una propiedad que ref
 - Ejecutar Terraform fuera del emulador. `init`, `plan`, `apply` y `destroy` solo existen contra Floci o AWS Emulator (experimental), desde la pestaña Emulador y sobre una copia privada (ver [emuladores locales](#emuladores-locales)). No hay ejecución contra cuentas AWS reales ni un `validate` independiente.
 - Importar un plan JSON arbitrario o comparar atributos con un estado Terraform. El plan generado contra el emulador sí se muestra sobre el diagrama.
 - Crear infraestructura mediante conexiones o movimientos del canvas.
-- Análisis completo de seguridad, costos, rutas o impacto de cambios.
+- Análisis completo de seguridad, costos, rutas o impacto de cambios. **Análisis** revisa una lista corta de [buenas prácticas](good-practices.md) mirando solo el código: cumplirlas todas no significa que el proyecto esté listo para producción.
 - Integración Git, colaboración multiusuario y sincronización en la nube.
 - Instaladores, firma de código y actualizaciones automáticas. Los binarios autocontenidos para ARM64 y AMD64 en macOS, Linux y Windows ya se construyen (`make package` y el workflow Binarios), pero no están firmados: macOS y Windows muestran un aviso la primera vez. Los archivos aparecen cuando se publica un release (etiqueta `v*`); si los enlaces todavía no descargan nada, aún no hay ninguno publicado y hay que compilar desde el código.
 - Certificación de funcionamiento en Windows y Linux de escritorio y pruebas con múltiples usuarios. La sincronización con 300 recursos sí está medida: el p95 queda por debajo de 1 s en una MacBook ARM con Chromium (ver [rendimiento](performance.md)), pero no en otras máquinas ni sistemas.

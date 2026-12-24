@@ -32,6 +32,7 @@ type Snapshot struct {
 	Edges       []terraform.Edge       `json:"edges"`
 	Diagnostics []terraform.Diagnostic `json:"diagnostics"`
 	Findings    []terraform.Finding    `json:"findings"`
+	Practices   []terraform.Practice   `json:"practices"`
 	Valid       bool                   `json:"valid"`
 }
 
@@ -202,6 +203,7 @@ func (m *Manager) apply(files map[string]string, preserve bool) {
 		next.Resources = analysis.Resources
 		next.Edges = analysis.Edges
 		next.Findings = analysis.Findings
+		next.Practices = analysis.Practices
 	}
 	next.Diagnostics = analysis.Diagnostics
 	next.Valid = analysis.Valid
@@ -365,6 +367,7 @@ type Preview struct {
 	Edges       []terraform.Edge       `json:"edges"`
 	Diagnostics []terraform.Diagnostic `json:"diagnostics"`
 	Findings    []terraform.Finding    `json:"findings"`
+	Practices   []terraform.Practice   `json:"practices"`
 	Valid       bool                   `json:"valid"`
 }
 
@@ -399,7 +402,7 @@ func (m *Manager) Analyze(projectID string, overrides map[string]string) (Previe
 		return Preview{}, problem("too_large", "El proyecto supera el límite de 20 MiB.")
 	}
 	analysis := terraform.Parse(files)
-	return Preview{ProjectID: projectID, Revision: revision, Resources: analysis.Resources, Edges: analysis.Edges, Diagnostics: analysis.Diagnostics, Findings: analysis.Findings, Valid: analysis.Valid}, nil
+	return Preview{ProjectID: projectID, Revision: revision, Resources: analysis.Resources, Edges: analysis.Edges, Diagnostics: analysis.Diagnostics, Findings: analysis.Findings, Practices: analysis.Practices, Valid: analysis.Valid}, nil
 }
 
 // EditDraft applies a visual literal edit to unsaved content and returns the

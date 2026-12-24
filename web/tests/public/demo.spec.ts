@@ -190,7 +190,11 @@ test("it is the app's window: same views, diagram and tools", async ({
   await expect(node(page, "aws_lb.web")).toBeVisible();
   await view(page, "Análisis");
   await expect(
-    page.getByText("Regla permite SSH desde cualquier IP"),
+    page.getByText("Cumples 5 de 11 buenas prácticas"),
+  ).toBeVisible();
+  await page.getByText("Cierra SSH a internet").click();
+  await expect(
+    page.getByText(/cualquier persona puede intentar/),
   ).toBeVisible();
 });
 

@@ -685,9 +685,9 @@ export function DemoPage() {
             {view === "analysis" && (
               <AnalysisPanel
                 resources={resources}
-                edges={edges}
                 diagnostics={diagnostics}
                 findings={findings}
+                practices={analysis?.practices ?? []}
                 onCode={openCode}
                 onSelect={openResource}
               />

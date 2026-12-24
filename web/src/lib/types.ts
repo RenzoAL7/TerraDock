@@ -65,6 +65,16 @@ export interface Finding {
   detail: string;
   file: string;
   line: number;
+  /** ID of the practice that explains the same problem. */
+  practice?: string;
+}
+/** Result of a good practice that applies to the project. */
+export interface Practice {
+  id: string;
+  /** "unknown": the code alone does not tell. It never counts as met. */
+  status: "ok" | "improve" | "unknown";
+  /** Where to look; empty when met or when nothing is written yet. */
+  targets: { resourceId?: string; file: string; line: number }[];
 }
 export interface Project {
   id: string;
@@ -79,6 +89,7 @@ export interface Project {
   edges: ResourceEdge[];
   diagnostics: Diagnostic[];
   findings: Finding[];
+  practices: Practice[];
   valid: boolean;
 }
 export interface Session {
@@ -115,6 +126,7 @@ export function normalizeProject(project: Project): Project {
     edges: project.edges ?? [],
     diagnostics: project.diagnostics ?? [],
     findings: project.findings ?? [],
+    practices: project.practices ?? [],
   };
 }
 
@@ -136,6 +148,7 @@ export interface Preview {
   edges: ResourceEdge[];
   diagnostics: Diagnostic[];
   findings: Finding[];
+  practices: Practice[];
   valid: boolean;
 }
 

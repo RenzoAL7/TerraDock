@@ -190,9 +190,9 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 **Funcionalidades**
 
-- [ ] Catálogo inicial acotado de reglas de configuración, con identificador y documentación.
+- [x] Catálogo inicial acotado de reglas de configuración, con identificador y documentación ([buenas prácticas](good-practices.md)).
 - [ ] Hallazgos con recurso, archivo, evidencia, severidad, explicación y recomendación.
-- [ ] Resultados conforme, hallazgo, no aplicable e indeterminado; lo desconocido nunca equivale a aprobado.
+- [x] Resultados conforme, hallazgo, no aplicable e indeterminado; lo desconocido nunca equivale a aprobado.
 - [ ] Filtros por regla, categoría y severidad; navegar al código.
 - [ ] Exclusiones locales justificadas y visibles.
 - [ ] Informe exportable que indique qué reglas se evaluaron y cuáles no pudieron evaluarse.
@@ -202,7 +202,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 **Terminado cuando:** cada regla tiene casos positivos, negativos, no aplicables e indeterminados. Sus mensajes describen lo observado en la configuración y no afirman conectividad efectiva o seguridad global.
 
-**Límite:** v1.0 entrega hallazgos y cobertura. El score de madurez y la etiqueta Production Ready no forman parte de esta entrega.
+**Límite:** v1.0 entrega hallazgos, cobertura y cuántas buenas prácticas se cumplen, pensado para aprender. No hay niveles de madurez ni una etiqueta Production Ready.
 
 ## 8. Enseñar el producto y facilitar su prueba
 

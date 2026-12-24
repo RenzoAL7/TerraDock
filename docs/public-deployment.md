@@ -41,7 +41,7 @@ PUBLIC_BASE_URL=http://127.0.0.1:8088 npm --prefix web run test:public
 docker rm -f terradock-public-check
 ```
 
-La suite contra un servidor existente ejecuta 27 pruebas y omite dos: la de la entrada de desarrollo y la que simula la política que el servidor ya envía. Comprueba escritorio/móvil, teclado, enlaces, recursos locales, edición y descarga reales, errores HCL y recuperación del analizador, además de ausencia de errores de consola, cookies, almacenamiento o llamadas a APIs. `scripts/smoke-public.mjs` comprueba ambas páginas, cabeceras, archivos, 404 y la revisión publicada. No prueba el `/healthz` público porque pertenece al balanceador existente.
+La suite contra un servidor existente ejecuta 28 pruebas y omite dos: la de la entrada de desarrollo y la que simula la política que el servidor ya envía. Comprueba escritorio/móvil, teclado, enlaces, recursos locales, edición y descarga reales, errores HCL y recuperación del analizador, además de ausencia de errores de consola, cookies, almacenamiento o llamadas a APIs. `scripts/smoke-public.mjs` comprueba ambas páginas, cabeceras, archivos, 404 y la revisión publicada. No prueba el `/healthz` público porque pertenece al balanceador existente.
 
 ## Manifiestos y publicación
 
