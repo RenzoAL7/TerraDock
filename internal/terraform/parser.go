@@ -26,7 +26,7 @@ type declaration struct {
 func Parse(files map[string]string) Analysis {
 	a := Analysis{
 		Resources: []Resource{}, Edges: []Edge{}, Diagnostics: []Diagnostic{},
-		Findings: []Finding{}, Valid: true,
+		Findings: []Finding{}, Practices: []Practice{}, Valid: true,
 	}
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -35,9 +35,12 @@ func Parse(files map[string]string) Analysis {
 	sort.Strings(names)
 	decls := make([]declaration, 0)
 	byID := map[string]int{}
+	settings := []settingsBlock{}
+	partial := false
 	for _, name := range names {
 		if strings.HasSuffix(name, ".tf.json") {
 			a.Diagnostics = append(a.Diagnostics, Diagnostic{"warning", "Los archivos .tf.json no se interpretan en esta versión.", name, 1})
+			partial = true
 			continue
 		}
 		if !strings.HasSuffix(name, ".tf") {
@@ -65,6 +68,9 @@ func Parse(files map[string]string) Analysis {
 			continue
 		}
 		for _, block := range body.Blocks {
+			if block.Type == "terraform" {
+				settings = append(settings, settingsBlock{file: name, block: block})
+			}
 			for _, entry := range declarationsOf(block, source, name, &a) {
 				id := entry.resource.ID
 				if previous, exists := byID[id]; exists {
@@ -143,6 +149,7 @@ func Parse(files map[string]string) Analysis {
 		a.Resources = append(a.Resources, d.resource)
 	}
 	a.Findings = findIssues(decls, byID)
+	a.Practices = checkPractices(module{decls: decls, byID: byID, settings: settings, partial: partial})
 	return a
 }
 

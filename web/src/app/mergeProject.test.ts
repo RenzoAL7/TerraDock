@@ -21,6 +21,7 @@ function snapshot(
     edges: [],
     diagnostics: [],
     findings: [],
+    practices: [],
     valid: true,
   };
 }

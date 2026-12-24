@@ -2148,3 +2148,50 @@ test("⌘Z deshace en el diagrama lo creado y lo cambiado en el inspector, tambi
     .poll(() => readFile(file, "utf8"))
     .toBe(`# nota\n${localSource}${createdSubnet}`);
 });
+
+test("las buenas prácticas se explican, llevan al código y se cumplen al arreglarlo, sin guardar", async ({
+  page,
+  request,
+}) => {
+  const source =
+    localSource +
+    `
+resource "aws_db_instance" "main" {
+  engine   = "postgres"
+  password = "not-a-real-one"
+}
+`;
+  await page.goto("/");
+  const directory = await openLocalFolder(page, { "main.tf": source });
+  await page.getByRole("button", { name: "Análisis" }).click();
+  const improve = page.locator(".practice");
+  const secret = improve.filter({ hasText: "Saca las contraseñas del código" });
+  await expect(page.getByText("Cumples 1 de 8 buenas prácticas")).toBeVisible();
+  // Closed at first: one line per practice.
+  await expect(secret.getByText(/verá también la contraseña/)).toBeHidden();
+  await secret.getByText("Saca las contraseñas del código").click();
+  await expect(secret.getByText(/verá también la contraseña/)).toBeVisible();
+  await expect(page.locator(".page-content")).not.toContainText(
+    "not-a-real-one",
+  );
+  const line = source.split("\n").findIndex((l) => l.includes("password")) + 1;
+  await secret.getByRole("button", { name: `main.tf:${line}` }).click();
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+
+  await replaceEditorContent(
+    page,
+    source.replace(
+      'password = "not-a-real-one"',
+      "manage_master_user_password = true",
+    ),
+  );
+  await page.getByRole("button", { name: "Análisis" }).click();
+  await expect(page.getByText("Cumples 2 de 8 buenas prácticas")).toBeVisible();
+  await expect(secret).toHaveCount(0);
+  await expect(
+    page.getByText("No hay contraseñas escritas en el código"),
+  ).toBeVisible();
+  expect(await readFile(join(directory, "main.tf"), "utf8")).toBe(source);
+  const saved = (await project(request)).practices;
+  expect(saved.find((p) => p.id === "secrets")?.status).toBe("improve");
+});

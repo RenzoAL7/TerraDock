@@ -62,6 +62,7 @@ TerraDock solo puede abrir la carpeta elegida y escucha solo en `127.0.0.1`. Tus
 - **Tema claro u oscuro** y acceso directo a tus proyectos recientes.
 - **Exportar** el diagrama completo como SVG o PNG.
 - **Guardar sin pensar.** El autoguardado solo escribe HCL válido, detecta cambios hechos por otros programas y conserva tus borradores al cerrar la pestaña.
+- **Aprender buenas prácticas.** **Análisis** dice cuáles cumple tu código y cómo lograr las demás, con ejemplos y la [fuente oficial](docs/good-practices.md).
 - **Ver errores** de sintaxis en el editor, mientras el diagrama mantiene la última versión válida.
 
 El diagrama muestra la **configuración declarada**, no lo que existe en tu cuenta de AWS ni un plan.

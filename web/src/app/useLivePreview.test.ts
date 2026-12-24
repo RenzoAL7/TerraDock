@@ -17,6 +17,7 @@ const project: Project = {
   edges: [],
   diagnostics: [],
   findings: [],
+  practices: [],
   valid: true,
 };
 const preview = (valid: boolean, ids: string[]): Preview => ({
@@ -28,6 +29,7 @@ const preview = (valid: boolean, ids: string[]): Preview => ({
     ? []
     : [{ severity: "error", message: "x", file: "main.tf", line: 1 }],
   findings: [],
+  practices: [],
   valid,
 });
 
@@ -60,6 +62,15 @@ describe("combineView", () => {
     expect(view.resources.map((r) => r.id)).toEqual(["last"]);
     expect(view.valid).toBe(false);
     expect(view.diagnostics).toHaveLength(1);
+  });
+  it("follows the draft's practices, but not those of broken HCL", () => {
+    const met = [{ id: "tags", status: "ok" as const, targets: [] }];
+    const good = { ...preview(true, ["draft"]), practices: met };
+    const broken = { ...preview(false, []), practices: met };
+    expect(combineView(project, good, null, true, false).practices).toBe(met);
+    expect(combineView(project, broken, null, true, false).practices).toBe(
+      project.practices,
+    );
   });
 });
 

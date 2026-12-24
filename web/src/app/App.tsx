@@ -1556,9 +1556,9 @@ export default function App() {
             {view === "analysis" && (
               <AnalysisPanel
                 resources={live.resources}
-                edges={live.edges}
                 diagnostics={live.diagnostics}
                 findings={live.findings}
+                practices={live.practices}
                 onCode={code}
                 onSelect={openResource}
               />

@@ -59,7 +59,7 @@ func publicSSHFinding(resource Resource, line int) Finding {
 		ID: "public-ssh:" + resource.ID, Severity: "warning", ResourceID: resource.ID,
 		Title:  "Regla permite SSH desde cualquier IP",
 		Detail: "Una regla de entrada declarada permite TCP/22 desde 0.0.0.0/0 o ::/0. Restringe el origen si SSH es necesario. La revisión no evalúa rutas, ACL ni acceso efectivo.",
-		File:   resource.File, Line: line,
+		File:   resource.File, Line: line, Practice: "ssh-closed",
 	}
 }
 
@@ -84,23 +84,52 @@ func numberAttribute(body *hclsyntax.Body, name string) (float64, bool) {
 }
 
 func allowsPublicSSH(body *hclsyntax.Body) bool {
-	protocol, ok := stringAttribute(body, "protocol")
-	if !ok {
-		protocol, ok = stringAttribute(body, "ip_protocol")
+	return publicSSH(body) == practiceImprove
+}
+
+// publicSSH reads one inbound rule: improve when it opens TCP/22 to any
+// address, ok when some literal rules that out, unknown otherwise.
+func publicSSH(body *hclsyntax.Body) string {
+	name := "protocol"
+	if body.Attributes[name] == nil {
+		name = "ip_protocol"
 	}
-	if !ok || (protocol != "tcp" && protocol != "6" && protocol != "-1") {
-		return false
+	protocol, known := stringAttribute(body, name)
+	if known && protocol != "tcp" && protocol != "6" && protocol != "-1" {
+		return practiceOK
 	}
 	if protocol != "-1" {
 		from, fromOK := numberAttribute(body, "from_port")
 		to, toOK := numberAttribute(body, "to_port")
-		if !fromOK || !toOK || from > 22 || to < 22 {
-			return false
+		// With an unknown protocol the ports say nothing: "-1" ignores them.
+		if known && (fromOK && from > 22 || toOK && to < 22) {
+			return practiceOK
 		}
+		known = known && fromOK && toOK
+	}
+	open, sure := openToAnyone(body)
+	switch {
+	case open && known:
+		return practiceImprove
+	case !open && sure:
+		return practiceOK
+	default:
+		return practiceUnknown
+	}
+}
+
+// openToAnyone reports whether an address range covers the whole internet, and
+// whether every range could be read.
+func openToAnyone(body *hclsyntax.Body) (open, sure bool) {
+	sure = true
+	read := func(expr hclsyntax.Expression) {
+		value, literal := literalValue(expr)
+		open = open || literal && (value == "0.0.0.0/0" || value == "::/0")
+		sure = sure && literal
 	}
 	for _, name := range []string{"cidr_ipv4", "cidr_ipv6"} {
-		if cidr, ok := stringAttribute(body, name); ok && (cidr == "0.0.0.0/0" || cidr == "::/0") {
-			return true
+		if attr := body.Attributes[name]; attr != nil {
+			read(attr.Expr)
 		}
 	}
 	for _, name := range []string{"cidr_blocks", "ipv6_cidr_blocks"} {
@@ -110,17 +139,12 @@ func allowsPublicSSH(body *hclsyntax.Body) bool {
 		}
 		list, ok := attr.Expr.(*hclsyntax.TupleConsExpr)
 		if !ok {
+			sure = false
 			continue
 		}
 		for _, expr := range list.Exprs {
-			value, ok := literalValue(expr)
-			if !ok {
-				continue
-			}
-			if value == "0.0.0.0/0" || value == "::/0" {
-				return true
-			}
+			read(expr)
 		}
 	}
-	return false
+	return open, sure
 }

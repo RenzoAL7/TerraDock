@@ -2,6 +2,7 @@ import type {
   Diagnostic,
   Finding,
   NewResource,
+  Practice,
   Resource,
   ResourceEdge,
 } from "../lib/types";
@@ -11,6 +12,7 @@ export interface Analysis {
   edges: ResourceEdge[];
   diagnostics: Diagnostic[];
   findings: Finding[];
+  practices: Practice[];
   valid: boolean;
 }
 

@@ -4,6 +4,7 @@ import type {
   Diagnostic,
   Draft,
   Finding,
+  Practice,
   Preview,
   Project,
   Resource,
@@ -16,6 +17,7 @@ export interface LiveView {
   edges: ResourceEdge[];
   diagnostics: Diagnostic[];
   findings: Finding[];
+  practices: Practice[];
   valid: boolean;
   /** True when unsaved drafts are reflected in the view. */
   live: boolean;
@@ -56,6 +58,7 @@ export function combineView(
       edges: project.edges,
       diagnostics: project.diagnostics,
       findings: project.findings,
+      practices: project.practices,
       valid: project.valid,
       live: false,
       pending: hasDrafts && pending,
@@ -66,6 +69,7 @@ export function combineView(
     edges: graph.edges,
     diagnostics: preview.diagnostics,
     findings: preview.valid ? preview.findings : project.findings,
+    practices: preview.valid ? preview.practices : project.practices,
     valid: preview.valid,
     live: true,
     pending,
@@ -82,6 +86,7 @@ const normalize = (p: Preview): Preview => ({
   edges: p.edges ?? [],
   diagnostics: p.diagnostics ?? [],
   findings: p.findings ?? [],
+  practices: p.practices ?? [],
 });
 
 /** Re-analyze drafts on every keystroke (debounced) without touching disk. */

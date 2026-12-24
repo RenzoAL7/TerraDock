@@ -12,7 +12,7 @@ La demo es la ventana de la app: mismas vistas, mismo diagrama y mismo inspector
 4. **Crear recurso** añade un bloque al final de `main.tf`, con las referencias que elijas. **Deshacer** (o ⌘/Ctrl + Z) lo quita.
 5. Mueve recursos y líneas, y vuelve a colocarlos con **Ordenar**.
 6. En **⋯ → Ejemplos** (o en el nombre del proyecto) hay otros dos: dos subredes, y la aplicación web con la que se abre la app.
-7. Prueba un error de sintaxis: el diagrama conserva la última versión válida y **Análisis** dice qué corregir.
+7. Prueba un error de sintaxis: el diagrama conserva la última versión válida y **Análisis** dice qué corregir. Sin errores, muestra qué [buenas prácticas](good-practices.md) cumple el código y cómo lograr las demás.
 8. **Descargar .tf** guarda el contenido como `terradock-demo.tf`. **Reiniciar ejemplo** lo restaura. Recargar la página descarta los cambios.
 
 En móvil se ve una vista cada vez. Todos los controles admiten teclado; el primer enlace permite saltar al editor.

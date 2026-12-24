@@ -46,6 +46,7 @@ const snapshot = (revision: string): Project => ({
   edges: [],
   diagnostics: [],
   findings: [],
+  practices: [],
   valid: true,
   sequence: 1,
   instanceId: "test",
