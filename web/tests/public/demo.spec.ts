@@ -79,6 +79,32 @@ test("real HCL and property edits update the diagram without sending code to a s
   ).toEqual([0, 0]);
 });
 
+test("the inspector explains the chosen block without any request", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/demo/");
+  await ready(page);
+  await openExample(page, /^Aplicación web/);
+  await view(page, "Arquitectura");
+  await expect(node(page, "aws_lb.web")).toBeVisible();
+  const requests: string[] = [];
+  context.on("request", (request) => requests.push(request.url()));
+  await node(page, "aws_lb.web").click();
+  const explanation = page.getByRole("region", { name: "Qué es este bloque" });
+  await expect(explanation).toContainText("Un balanceador de carga");
+  await explanation.getByText("Saber más").click();
+  await expect(explanation).toContainText(
+    "Conecta con aws_subnet.public_a, aws_subnet.public_b.",
+  );
+  // The official pages open apart, and only if asked.
+  for (const link of await explanation.getByRole("link").all()) {
+    await expect(link).toHaveAttribute("href", /^https:\/\//);
+    await expect(link).toHaveAttribute("target", "_blank");
+  }
+  expect(requests).toEqual([]);
+});
+
 test("everything works under the policy the site is published with", async ({
   page,
 }) => {
