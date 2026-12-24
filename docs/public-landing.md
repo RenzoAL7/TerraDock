@@ -1,6 +1,6 @@
 # Página pública de TerraDock
 
-La portada presenta el producto, un ejemplo estático con código a la izquierda y arquitectura a la derecha, el recorrido de la app local, la sección **Descargar** con los binarios de cada sistema (enlazan al último release de GitHub), sus funciones disponibles y las previstas en el [roadmap](roadmap.md). TerraDock es una herramienta local y open source (MIT), sin cuentas ni servicio alojado: la web es solo escaparate y demo. **Descargar** lleva a `#descargar` y **Probar demo** abre una entrada interactiva independiente en `/demo/`; su [guía](browser-demo.md) explica las acciones disponibles. La cabecera enlaza al código fuente. Los enlaces a GitHub llevan al repositorio y a su documentación, sin conectar una cuenta.
+La portada se dirige a quien empieza con Terraform y la nube. Presenta el producto, un ejemplo estático con código a la izquierda y arquitectura a la derecha, el recorrido de la app local, la sección **Descargar** con los binarios de cada sistema (enlazan al último release de GitHub), sus funciones disponibles y las previstas en el [roadmap](roadmap.md). TerraDock es una herramienta local y open source (MIT), sin cuentas ni servicio alojado: la web es solo escaparate y demo. **Descargar** lleva a `#descargar` y **Probar demo** abre una entrada interactiva independiente en `/demo/`; su [guía](browser-demo.md) explica las acciones disponibles. La cabecera enlaza al código fuente. Los enlaces a GitHub llevan al repositorio y a su documentación, sin conectar una cuenta.
 
 La primera entrega cubrió los archivos locales, el build y las pruebas. La publicación posterior autorizada usa una imagen estática independiente y K3s; consulta [despliegue público](public-deployment.md). La portada no incluye cuentas ni ejecución de Terraform.
 
@@ -28,7 +28,9 @@ Se puede servir ese directorio con un servidor HTTP estático, sin instalar Go, 
 - `LandingPage.tsx`: navegación, explicación, cómo funciona, capacidades actuales y previstas en el roadmap, enlaces y pie de página.
 - `Download.tsx`: sección `#descargar`, con un enlace por sistema y arquitectura al último release de GitHub (`releases/latest/download/…`), pasos después de descargar y requisitos. Marca el sistema detectado por el navegador; no descarga nada por sí misma.
 - `EditorExample.tsx`: muestra didáctica de tres recursos declarados. No importa Monaco, React Flow ni el cliente de la API. El HCL es un fragmento ilustrativo, no una configuración preparada para ejecutar.
-- `styles.css`: sistema visual y adaptación a escritorio, tablet y móvil.
+- `theme.css`: fuentes, colores de los temas claro y oscuro y piezas de la portada. Superficies neutras; el acento, un violeta apagado, solo marca enlaces, foco y selección.
+- `styles.css`: composición de la portada y adaptación a escritorio, tablet y móvil. La demo usa los estilos de la app (`web/src/app/styles.css`) más `web/src/demo/styles.css`.
+- `siteTheme.ts` y `ThemeToggle.tsx`: el sitio se abre en claro, sea cual sea la preferencia del sistema. El botón de la cabecera cambia a oscuro; solo entonces se guarda la elección en `localStorage`, y la demo la comparte.
 - Manrope, IBM Plex Mono e iconos: dependencias ya existentes, empaquetadas localmente. Las licencias de las fuentes se incluyen en el build y están enlazadas en el pie de página. No se añadieron dependencias ni recursos de CDN.
 
 Se tomó como referencia la portada y la vista dividida de `TerraDock-codex-local/mockups/`, recibidas en el Escritorio, junto con `objetivos.md` e `instrucciones-Codex-local.md`. Su HTML/JS de simulación no se incorpora al producto. Los objetivos posteriores quedan como contexto.
@@ -55,6 +57,14 @@ git diff --check
 
 `make public-e2e` necesita Chromium (`make e2e-install` si no está instalado). Sirve el build estático en `127.0.0.1:4174` y comprueba también la entrada de desarrollo en `127.0.0.1:5174`; no arranca el servidor Go. Ambos puertos deben estar libres. Las regresiones de la app local usan el puerto 7332 y una configuración separada para no mezclar la API local con la portada.
 
-La suite pública comprueba ausencia de llamadas `/api`, recursos externos, errores de navegador, cookies o almacenamiento local; disponibilidad de fuentes y assets; 404 en rutas privadas; destinos de enlaces; ausencia de botones de acceso y de promesas de cuentas o ejecución en la nube; navegación por teclado; ausencia de desbordamiento de página y disposición izquierda/derecha en 320, 390, 601, 768, 1024 y 1440 px. La demo añade edición de código/propiedades, actualización de relaciones, errores HCL, exportación, reinicio y recuperación tras un fallo de carga. Produce capturas en `web/test-results/public/` y un informe en `web/playwright-report/public/`, ambos ignorados por Git.
+### Estadísticas de visitas
+
+Cloudflare añade su contador (Web Analytics) a las páginas. La política de seguridad de `docker/public-nginx.conf` permite solo ese script y que solo envíe datos a `/cdn-cgi/rum` de este dominio; el resto de conexiones sigue bloqueado, así que el código que se escribe en la demo no puede salir del navegador. No usa cookies ni `localStorage`, y el pie de la portada lo indica. Una prueba comprueba ambas cosas.
+
+### Vista previa al compartir
+
+Las dos páginas declaran título, descripción e imagen (`og:` y `twitter:`). La imagen es `web/public-site/public/og.png` (1200 × 630), con dirección fija y sin hash.
+
+La suite pública comprueba ausencia de llamadas `/api`, recursos externos, errores de navegador, cookies o almacenamiento local al entrar; disponibilidad de fuentes y assets; 404 en rutas privadas; destinos de enlaces; un único botón en la cabecera (el del tema) y ausencia de promesas de cuentas o ejecución en la nube; navegación por teclado; ausencia de desbordamiento de página y disposición izquierda/derecha en 320, 390, 601, 768, 1024 y 1440 px. La demo añade edición de código/propiedades, actualización de relaciones, errores HCL, exportación, reinicio y recuperación tras un fallo de carga. Produce capturas en `web/test-results/public/` y un informe en `web/playwright-report/public/`, ambos ignorados por Git.
 
 Resultados y capturas revisadas: [validación inicial de la portada](public-landing-validation.md) y [publicación de la demo interactiva](deployment/interactive-demo.md).
