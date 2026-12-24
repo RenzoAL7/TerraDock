@@ -10,6 +10,7 @@ COPY internal/terraform ./internal/terraform
 COPY internal/publicdemo ./internal/publicdemo
 COPY cmd/terradock-demo ./cmd/terradock-demo
 COPY scripts/build-public-demo.mjs ./scripts/build-public-demo.mjs
+COPY examples/web-app ./examples/web-app
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci

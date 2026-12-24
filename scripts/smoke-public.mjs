@@ -10,7 +10,7 @@ for (const pathname of ["./", "demo/"]) {
   assert.equal(page.status, 200, pathname);
   assert.match(
     page.headers.get("content-security-policy") || "",
-    /connect-src 'none'/,
+    /connect-src https:\/\/terradock\.renzoaguilar\.dev\/cdn-cgi\/rum;/,
   );
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
   const html = await page.text();

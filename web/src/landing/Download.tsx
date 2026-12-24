@@ -112,11 +112,10 @@ export function Download() {
       tabIndex={-1}
     >
       <div className="section-heading">
-        <p className="eyebrow">DESCARGAR</p>
-        <h2 id="download-title">Un solo archivo. Sin instalar nada más.</h2>
+        <h2 id="download-title">Descarga un solo archivo</h2>
         <p>
-          TerraDock corre en tu equipo y se abre en tu navegador. Tus archivos
-          no salen de tu máquina.
+          TerraDock corre en tu equipo y se abre en tu navegador. No hay que
+          instalar nada más.
         </p>
       </div>
       <div className="platforms">

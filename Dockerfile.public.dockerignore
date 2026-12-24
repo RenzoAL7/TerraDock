@@ -16,6 +16,10 @@ cmd/*
 !scripts/
 scripts/*
 !scripts/build-public-demo.mjs
+!examples/
+examples/*
+!examples/web-app/
+!examples/web-app/**
 !docker/
 docker/*
 !docker/public-nginx.conf

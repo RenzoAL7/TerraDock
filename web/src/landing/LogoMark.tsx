@@ -1,4 +1,7 @@
-/** Stacked layers: the Terraform violet plane over two Docker-blue strata. */
+/**
+ * Stacked layers: the Terraform violet plane over two Docker-blue strata. The
+ * same drawing is the icon of the page: public/ and public-site/favicon.svg.
+ */
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">

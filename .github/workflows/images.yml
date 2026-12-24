@@ -8,6 +8,7 @@ on:
       - cmd/terradock-demo/**
       - internal/publicdemo/**
       - internal/terraform/**
+      - examples/web-app/**
       - go.mod
       - go.sum
       - scripts/build-public-demo.mjs

@@ -1,650 +1,821 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ArrowLeft,
-  ArrowRight,
+  ArrowLeftRight,
+  ArrowUpRight,
+  BookOpen,
   Check,
-  Code2,
+  ChevronDown,
+  CircleHelp,
   Download,
+  Ellipsis,
   FileCode2,
+  Moon,
   Network,
-  Plus,
+  PanelLeft,
   RotateCcw,
-  SlidersHorizontal,
+  Sun,
+  TriangleAlert,
+  X,
 } from "lucide-react";
+import { declarationEnd, resourceAtLine } from "../app/blocks";
+import { settledProperties } from "../app/drafts";
+import {
+  EMPTY,
+  keep,
+  record,
+  redone,
+  undone,
+  type History as DiagramSteps,
+  type Step,
+} from "../app/history";
+import { toggleTheme, useTheme } from "../app/theme";
+import { Dialog } from "../components/Dialog";
+import { Splitter } from "../components/Splitter";
+import { AnalysisPanel } from "../features/analysis/AnalysisPanel";
+import type { Arrangement } from "../features/architecture/arrangement";
+import {
+  ArchitectureCanvas,
+  type ArrangeChange,
+} from "../features/architecture/ArchitectureCanvas";
+import { CreateResourceDialog } from "../features/create/CreateResourceDialog";
+import { rebase } from "../features/editor/rebase";
+import { Explorer } from "../features/explorer/Explorer";
+import {
+  Inspector,
+  parsePropertyInput,
+  type PropertyDraft,
+} from "../features/inspector/Inspector";
+import { LogoMark } from "../landing/LogoMark";
+import { download } from "../lib/download";
 import type { NewResource, Property, Resource } from "../lib/types";
-import { hidesValue, SENSITIVE_TEXT } from "../lib/sensitive";
+import { DemoEditor, type Reveal } from "./DemoEditor";
 import { createDemoEngine } from "./engine";
 import { examples } from "./examples";
-import { DemoGraph } from "./DemoGraph";
-import { LogoMark } from "../landing/LogoMark";
-import {
-  buildResource,
-  candidates,
-  referenceExpression,
-  suggestName,
-  templates,
-  validName,
-} from "../features/create/templates";
-import type { Analysis, DemoResponse } from "./types";
+import type { Analysis, DemoRequest, DemoResponse } from "./types";
 import parserLicensesUrl from "./generated/parser-licenses.txt?url";
+import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url";
+import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url";
 import fontLicensesUrl from "../landing/font-licenses.txt?url";
-import "./styles.css";
 
-function EditableProperty({
-  property,
-  disabled,
-  onApply,
-}: {
-  property: Property;
-  disabled: boolean;
-  onApply: (property: string, value: string | boolean | number) => void;
-}) {
-  const [value, setValue] = useState(String(property.value ?? ""));
-  const boolean = typeof property.value === "boolean";
-  const number = typeof property.value === "number";
-  return (
-    <form
-      className="demo-property"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(
-          property.name,
-          boolean ? value === "true" : number ? Number(value) : value,
-        );
-      }}
-    >
-      <label htmlFor={`property-${property.name}`}>{property.name}</label>
-      <div className="demo-property-input">
-        {boolean ? (
-          <select
-            id={`property-${property.name}`}
-            value={value}
-            disabled={disabled}
-            onChange={(event) => setValue(event.target.value)}
-          >
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        ) : (
-          <input
-            id={`property-${property.name}`}
-            value={value}
-            disabled={disabled}
-            type={number ? "number" : "text"}
-            step={number ? "any" : undefined}
-            maxLength={512}
-            required={number}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => setValue(event.target.value)}
-          />
-        )}
-        <button
-          type="submit"
-          disabled={disabled || value === String(property.value)}
-          aria-label={`Aplicar cambio en ${property.name}`}
-          title="Aplicar al código"
-        >
-          <Check size={17} aria-hidden="true" />
-        </button>
-      </div>
-    </form>
-  );
-}
+const FILE = "main.tf";
+const DIAGRAM_SHARE = 56;
+/** Same views, in the same order, as the app. */
+const VIEWS = [
+  { id: "architecture", label: "Arquitectura" },
+  { id: "code", label: "Código" },
+  { id: "split", label: "Dividir vista" },
+  { id: "analysis", label: "Análisis" },
+  { id: "deploy", label: "Emulador" },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
+const isWide = () => window.matchMedia("(min-width: 901px)").matches;
+const swapLabel = "Intercambiar código y diagrama";
+const message = (reason: unknown, fallback: string) =>
+  reason instanceof Error ? reason.message : fallback;
 
-function Inspector({
-  resource,
-  disabled,
-  onApply,
-  onSource,
-}: {
-  resource?: Resource;
-  disabled: boolean;
-  onApply: (property: string, value: string | number | boolean) => void;
-  onSource: () => void;
-}) {
-  return (
-    <aside className="demo-inspector" aria-labelledby="properties-title">
-      <div className="demo-panel-title">
-        <SlidersHorizontal size={16} aria-hidden="true" />
-        <h2 id="properties-title">Propiedades</h2>
-      </div>
-      {resource ? (
-        <div className="demo-inspector-body">
-          <p className="demo-resource-kind">RECURSO SELECCIONADO</p>
-          <h3>{resource.label}</h3>
-          <code className="demo-resource-id">{resource.id}</code>
-          <button
-            type="button"
-            className="demo-source-link"
-            onClick={onSource}
-            disabled={disabled}
-          >
-            <FileCode2 size={14} aria-hidden="true" /> main.tf:{resource.line}{" "}
-            <span>Ver en código</span>
-          </button>
-          <p className="demo-field-help">
-            Cambia un valor y pulsa <Check size={13} aria-label="Aplicar" />{" "}
-            para actualizar el código.
-          </p>
-          {resource.properties.map((property) =>
-            property.editable ? (
-              <EditableProperty
-                key={`${resource.id}:${property.name}:${property.expression}`}
-                property={property}
-                disabled={disabled}
-                onApply={onApply}
-              />
-            ) : (
-              <div
-                className="demo-readonly-property"
-                key={`${property.name}:${property.line}`}
-              >
-                <span>{property.name}</span>
-                <code>
-                  {hidesValue(resource, property)
-                    ? SENSITIVE_TEXT
-                    : property.expression}
-                </code>
-                <small>Edítalo en el código</small>
-              </div>
-            ),
-          )}
-        </div>
-      ) : (
-        <p className="demo-empty">
-          Selecciona un recurso en la arquitectura para ver sus propiedades.
-        </p>
-      )}
-    </aside>
-  );
-}
-
-/** Appends a resource from the same templates as the local app. */
-function CreateForm({
-  resources,
-  selected,
-  disabled,
-  onCreate,
-}: {
-  resources: Resource[];
-  selected: string;
-  disabled: boolean;
-  onCreate: (resource: NewResource) => void;
-}) {
-  const [type, setType] = useState(templates[0].type);
-  const [name, setName] = useState("");
-  const template = templates.find((t) => t.type === type) ?? templates[0];
-  const suggested = suggestName(template, resources);
-  const chosen = name || suggested;
-  const taken = resources.some(
-    (r) => r.block === "resource" && r.type === type && r.name === chosen,
-  );
-  const problem = !validName(chosen)
-    ? "Usa letras, dígitos, _ o -, empezando por una letra o _."
-    : taken
-      ? `Ya existe ${type}.${chosen}.`
-      : "";
-  return (
-    <form
-      className="demo-create"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (problem || disabled) return;
-        // Point references at the selected resource, or the first one.
-        const references: Record<string, string> = {};
-        for (const attr of template.attributes) {
-          if (!("reference" in attr)) continue;
-          const options = candidates(resources, attr.reference.type);
-          const target = options.find((r) => r.id === selected) ?? options[0];
-          if (target)
-            references[attr.name] = referenceExpression(
-              target,
-              attr.reference.attribute,
-            );
-        }
-        onCreate(buildResource(template, chosen, references));
-        setName("");
-      }}
-    >
-      <label htmlFor="demo-create-type">Crear</label>
-      <select
-        id="demo-create-type"
-        value={type}
-        disabled={disabled}
-        onChange={(event) => {
-          setType(event.target.value);
-          setName("");
-        }}
-      >
-        {templates.map((t) => (
-          <option key={t.type} value={t.type}>
-            {t.label}
-          </option>
-        ))}
-      </select>
-      <label className="sr-only" htmlFor="demo-create-name">
-        Nombre del recurso nuevo
-      </label>
-      <input
-        id="demo-create-name"
-        value={name}
-        placeholder={suggested}
-        disabled={disabled}
-        maxLength={64}
-        autoComplete="off"
-        spellCheck={false}
-        aria-invalid={!!problem}
-        aria-describedby={problem ? "demo-create-problem" : undefined}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <button
-        type="submit"
-        disabled={disabled || !!problem}
-        aria-label="Crear recurso en main.tf"
-        title="Añadir al final de main.tf"
-      >
-        <Plus size={15} aria-hidden="true" />
-      </button>
-      {problem && (
-        <span id="demo-create-problem" className="demo-create-problem">
-          {problem}
-        </span>
-      )}
-    </form>
-  );
-}
-
+/**
+ * The app's window over an engine that lives in the browser: the same
+ * diagram, inspector and dialogs, with one file kept in memory and no server.
+ */
 export function DemoPage() {
+  const [exampleId, setExampleId] = useState(examples[0].id);
+  // Counts the examples opened: opening one again starts over.
+  const [round, setRound] = useState(0);
+  const project = `${exampleId}:${round}`;
   const [code, setCode] = useState(examples[0].content);
   const codeRef = useRef(code);
-  const textarea = useRef<HTMLTextAreaElement>(null);
   const engine = useRef<ReturnType<typeof createDemoEngine> | null>(null);
-  const mounted = useRef(false);
   const [epoch, setEpoch] = useState(0);
-  const [exampleId, setExampleId] = useState(examples[0].id);
-  const [evaluation, setEvaluation] = useState<DemoResponse | null>(null);
-  const [lastValid, setLastValid] = useState<Analysis | null>(null);
-  const [selected, setSelected] = useState("aws_instance.api");
-  const [working, setWorking] = useState(true);
-  const [editing, setEditing] = useState(false);
+  // What the engine said last, and the last valid diagram: it stays on
+  // screen while the text has errors.
+  const [answer, setAnswer] = useState<{
+    content: string;
+    project: string;
+    analysis: Analysis;
+  } | null>(null);
+  const [live, setLive] = useState<{
+    project: string;
+    analysis: Analysis;
+  } | null>(null);
+  const [engineError, setEngineError] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+
+  const [view, setView] = useState<View>(() =>
+    isWide() ? "split" : "architecture",
+  );
+  const home = useRef<View>(view);
+  if (view === "split" || view === "architecture") home.current = view;
+  const [sidebars, setSidebars] = useState(() => ({
+    split: false,
+    other: isWide(),
+  }));
+  const layout = view === "split" ? "split" : "other";
+  const sidebar = sidebars[layout];
+  const [split, setSplit] = useState(DIAGRAM_SHARE);
+  const [codeFirst, setCodeFirst] = useState(true);
+  const theme = useTheme();
+  const themeLabel = theme === "dark" ? "Usar tema claro" : "Usar tema oscuro";
+
+  const [selected, setSelected] = useState("");
+  const [query, setQuery] = useState("");
+  const [focus, setFocus] = useState({ id: "", n: 0 });
+  const focusOn = (id: string) => setFocus(({ n }) => ({ id, n: n + 1 }));
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const revealed = useCallback(() => setReveal(null), []);
+  const [properties, setProperties] = useState<Record<string, PropertyDraft>>(
+    {},
+  );
+  const [dialog, setDialog] = useState<"" | "create" | "examples" | "about">(
+    "",
+  );
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [created, setCreated] = useState<{ id: string; step: Step } | null>(
+    null,
+  );
+  const [placeId, setPlaceId] = useState("");
+  const placed = useCallback(
+    (id: string) => setPlaceId((current) => (current === id ? "" : current)),
+    [],
+  );
+
+  // What was done in the diagram, as in the app.
+  const [history, setHistory] = useState<DiagramSteps>(EMPTY);
+  const historyRef = useRef(history);
+  const changeHistory = useCallback((next: DiagramSteps) => {
+    historyRef.current = next;
+    setHistory(next);
+  }, []);
+  const remember = useCallback(
+    (step: Step) => changeHistory(record(historyRef.current, step)),
+    [changeHistory],
+  );
+  const restoreArrangement = useRef<((a: Arrangement) => void) | null>(null);
+  const arranged = useCallback(
+    (change: ArrangeChange) =>
+      remember({ kind: "layout", at: Date.now(), ...change }),
+    [remember],
+  );
+  const replaced = useCallback(
+    () =>
+      changeHistory(keep(historyRef.current, (step) => step.kind === "text")),
+    [changeHistory],
+  );
 
   useEffect(() => {
-    mounted.current = true;
     const instance = createDemoEngine();
     engine.current = instance;
     return () => {
-      mounted.current = false;
       instance.dispose();
       engine.current = null;
     };
   }, [epoch]);
 
+  const show = useCallback((result: DemoResponse, project: string) => {
+    if (!result.analysis) return;
+    const { content, analysis } = result;
+    setAnswer({ content, project, analysis });
+    if (analysis.valid) setLive({ project, analysis });
+    setEngineError("");
+  }, []);
+  const changeCode = useCallback((next: string) => {
+    codeRef.current = next;
+    setCode(next);
+  }, []);
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      engine.current
-        ?.request({ operation: "parse", content: code })
-        .then((result) => {
-          if (!active || codeRef.current !== code) return;
-          setEvaluation(result);
-          if (result.analysis?.valid) setLastValid(result.analysis);
-          setError("");
-          setWorking(false);
-        })
-        .catch((reason: Error) => {
-          if (!active || codeRef.current !== code) return;
-          setError(reason.message);
-          setWorking(false);
-        });
-    }, 300);
+      engine.current?.request({ operation: "parse", content: code }).then(
+        (result) => active && show(result, project),
+        (reason) =>
+          active &&
+          setEngineError(message(reason, "No se pudo leer el código.")),
+      );
+    }, 60);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [code, epoch]);
+  }, [code, epoch, project, show]);
+  // Inspector text is dropped once the diagram reflects it.
+  useEffect(() => {
+    if (live)
+      setProperties((current) =>
+        settledProperties(current, live.analysis.resources, live.project),
+      );
+  }, [live]);
 
-  function changeCode(value: string) {
-    codeRef.current = value;
-    setCode(value);
-    setWorking(true);
-    setNotice("");
-    setError("");
-  }
+  const current = answer?.content === code && answer.project === project;
+  const valid = !answer || answer.analysis.valid;
+  const analysis = live?.analysis;
+  const resources = analysis?.resources ?? [];
+  const edges = analysis?.edges ?? [];
+  const diagnostics = answer?.analysis.diagnostics ?? [];
+  const findings = analysis?.findings ?? [];
+  const issues = diagnostics.length + findings.length;
+  const resource = resources.find((r) => r.id === selected);
+  const linked = resource
+    ? { start: resource.line, end: declarationEnd(resource, code) }
+    : null;
 
-  function loadExample(id: string) {
+  // One change at a time, each on top of the text the last one left.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = <T,>(job: () => Promise<T>): Promise<T> => {
+    const next = queue.current.then(job);
+    queue.current = next.catch(() => undefined);
+    return next;
+  };
+  /** Asks for a change; again if the text moved on while it was made. */
+  const change = async (request: Omit<DemoRequest, "content">) => {
+    for (;;) {
+      const before = codeRef.current;
+      if (!engine.current) throw new Error("El analizador no está disponible.");
+      const result = await engine.current.request({
+        ...request,
+        content: before,
+      });
+      if (before !== codeRef.current) continue;
+      changeCode(result.content);
+      show(result, project);
+      return { before, after: result.content };
+    }
+  };
+  const applyProperty = (target: Resource, property: Property, text: string) =>
+    enqueue(async () => {
+      try {
+        const step = await change({
+          operation: "edit",
+          resourceId: target.id,
+          property: property.name,
+          value: parsePropertyInput(property, text),
+        });
+        remember({
+          kind: "text",
+          label: `cambiar ${property.name}`,
+          key: `${target.id}:${property.name}`,
+          at: Date.now(),
+          path: FILE,
+          ...step,
+        });
+        return "";
+      } catch (reason) {
+        return message(reason, "No se pudo aplicar el cambio.");
+      }
+    });
+  const createResource = (spec: NewResource) => {
+    const id = `${spec.type}.${spec.name}`;
+    setCreating(true);
+    setCreateError("");
+    void enqueue(async () => {
+      try {
+        const text = await change({ operation: "create", resource: spec });
+        const step: Step = {
+          kind: "text",
+          label: `crear ${id}`,
+          at: Date.now(),
+          path: FILE,
+          created: id,
+          ...text,
+        };
+        remember(step);
+        setDialog("");
+        setCreated({ id, step });
+        setSelected(id);
+        setPlaceId(id);
+        setReveal({ line: text.after.split("\n").length - 1, focus: false });
+        if (view !== "split") setView("architecture");
+      } catch (reason) {
+        setCreateError(message(reason, "No se pudo crear el recurso."));
+      } finally {
+        setCreating(false);
+      }
+    });
+  };
+  const applyStep = useCallback(
+    (step: Step, back: boolean) => {
+      changeHistory((back ? undone : redone)(historyRef.current, step));
+      if (step.kind === "layout") {
+        restoreArrangement.current?.(back ? step.before : step.after);
+        return;
+      }
+      const [from, to] = back
+        ? [step.after, step.before]
+        : [step.before, step.after];
+      const merged = rebase(from, to, codeRef.current);
+      if (!merged.clean) {
+        setError(
+          "Esa parte del código cambió después. Corrígela en el código.",
+        );
+        changeHistory(keep(historyRef.current, (s) => s !== step));
+        return;
+      }
+      if (back && step.created) {
+        setCreated(null);
+        setSelected((id) => (id === step.created ? "" : id));
+      }
+      changeCode(merged.text);
+    },
+    [changeCode, changeHistory],
+  );
+  const undo = useCallback(() => {
+    const step = historyRef.current.past.at(-1);
+    if (step) applyStep(step, true);
+  }, [applyStep]);
+  const redo = useCallback(() => {
+    const step = historyRef.current.future[0];
+    if (step) applyStep(step, false);
+  }, [applyStep]);
+
+  const selectResource = (id: string, fromCanvas = false) => {
+    setSelected(id);
+    if (!fromCanvas) focusOn(id);
+    const target = resources.find((r) => r.id === id);
+    if (target && view === "split")
+      setReveal({ line: target.line, focus: false });
+  };
+  const openResource = (id: string) => {
+    selectResource(id);
+    if (view !== "architecture" && view !== "split") setView(home.current);
+  };
+  const openCode = (_file: string, line: number) => {
+    setView((current) => (current === "split" ? current : "code"));
+    setReveal({ line, focus: true });
+  };
+  const startCreate = useCallback(() => {
+    setCreateError("");
+    setDialog("create");
+  }, []);
+  const openExample = (id: string) => {
     const next = examples.find((example) => example.id === id)!;
+    setDialog("");
     setExampleId(id);
-    setSelected("aws_instance.api");
+    setRound((n) => n + 1);
     changeCode(next.content);
-    // A reset must still re-run analysis when the text already matches.
-    if (next.content === code) setEpoch((value) => value + 1);
-  }
+    changeHistory(EMPTY);
+    setProperties({});
+    setSelected("");
+    setQuery("");
+    setCreated(null);
+    setPlaceId("");
+    setError("");
+    setView(home.current);
+  };
 
-  const fresh =
-    evaluation?.content === code &&
-    evaluation.analysis?.valid &&
-    !working &&
-    !error &&
-    !editing;
-  const resource = lastValid?.resources.find((item) => item.id === selected);
+  const ready = Boolean(live);
+  useEffect(() => {
+    if (!ready) return;
+    const key = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target as HTMLElement;
+      // Text fields have their own undo.
+      if (target.closest("input, textarea, select")) return;
+      const letter = event.key.toLowerCase();
+      const command = event.metaKey || event.ctrlKey;
+      if (event.altKey) return;
+      if (command && (letter === "z" || letter === "y")) {
+        if (view !== "architecture" && view !== "split") return;
+        if (letter === "y" || event.shiftKey) redo();
+        else undo();
+      } else if (command) return;
+      else if (VIEWS[Number(event.key) - 1])
+        setView(VIEWS[Number(event.key) - 1].id);
+      else if (letter === "n") startCreate();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [ready, view, undo, redo, startCreate]);
 
-  async function applyProperty(
-    property: string,
-    value: string | number | boolean,
-  ) {
-    if (!fresh || !resource || !engine.current) return;
-    const source = codeRef.current;
-    setEditing(true);
-    setNotice("");
-    try {
-      const result = await engine.current.request({
-        operation: "edit",
-        content: source,
-        resourceId: resource.id,
-        property,
-        value,
-      });
-      if (!mounted.current) return;
-      if (source !== codeRef.current) {
-        setNotice(
-          `No se aplicó ${property}: el código cambió mientras se preparaba. Vuelve a intentarlo.`,
-        );
-        return;
-      }
-      codeRef.current = result.content;
-      setCode(result.content);
-      setEvaluation(result);
-      if (result.analysis?.valid) setLastValid(result.analysis);
-      setNotice(`${property} actualizado en el código y en la arquitectura.`);
-    } catch (reason) {
-      if (mounted.current)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "No se pudo aplicar el cambio.",
-        );
-    } finally {
-      if (mounted.current) setEditing(false);
-    }
-  }
-
-  async function createResource(spec: NewResource) {
-    if (!fresh || !engine.current) return;
-    const source = codeRef.current;
-    setEditing(true);
-    setNotice("");
-    try {
-      const result = await engine.current.request({
-        operation: "create",
-        content: source,
-        resource: spec,
-      });
-      const id = `${spec.type}.${spec.name}`;
-      if (!mounted.current) return;
-      // The editor is read-only meanwhile; still, never paste the block over
-      // text that is no longer the one it was computed on.
-      if (source !== codeRef.current) {
-        setNotice(
-          `No se creó ${id}: el código cambió mientras se preparaba. Vuelve a intentarlo.`,
-        );
-        return;
-      }
-      codeRef.current = result.content;
-      setCode(result.content);
-      setEvaluation(result);
-      if (result.analysis?.valid) setLastValid(result.analysis);
-      setSelected(id);
-      setNotice(`${id} añadido al final de main.tf y a la arquitectura.`);
-      requestAnimationFrame(() => {
-        if (textarea.current)
-          textarea.current.scrollTop = textarea.current.scrollHeight;
-      });
-    } catch (reason) {
-      if (mounted.current)
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "No se pudo crear el recurso.",
-        );
-    } finally {
-      if (mounted.current) setEditing(false);
-    }
-  }
-
-  function goToSource() {
-    if (!fresh || !resource || !textarea.current) return;
-    const start = code
-      .split("\n")
-      .slice(0, resource.line - 1)
-      .reduce((offset, line) => offset + line.length + 1, 0);
-    textarea.current.focus();
-    textarea.current.setSelectionRange(
-      start,
-      code.indexOf("\n", start) < 0 ? code.length : code.indexOf("\n", start),
-    );
-    textarea.current.scrollTop = Math.max(0, (resource.line - 4) * 23);
-    textarea.current.scrollIntoView({ block: "nearest" });
-  }
-
-  function download() {
-    const url = URL.createObjectURL(
-      new Blob([code], { type: "text/plain;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "terradock-demo.tf";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setNotice(
-      "Descarga preparada: terradock-demo.tf, con el contenido del editor.",
-    );
-  }
-
-  const diagnostics =
-    evaluation?.content === code
-      ? (evaluation.analysis?.diagnostics ?? [])
-      : [];
-  const stale = !fresh && Boolean(lastValid);
-  return (
-    <div className="demo-page nebula">
-      <a className="skip-link" href="#demo-workspace">
-        Saltar al editor
-      </a>
-      <header className="demo-header">
-        <a
-          className="brand"
-          href="../"
-          aria-label="TerraDock, volver a la portada"
-        >
-          <span className="brand-mark">
-            <LogoMark size={28} />
+  const codePane = (
+    <Fragment key="code">
+      <div className="editor-pane">
+        <div className="file-tabs">
+          <button className="active">
+            <FileCode2 size={14} />
+            {FILE}
+          </button>
+        </div>
+        <div className="editor-toolbar">
+          <span className="sync-state">
+            <i />
+            En memoria · se pierde al recargar
           </span>
-          <span>TerraDock</span>
-        </a>
-        <span className="demo-badge">
-          <span className="status-dot" /> Demo interactiva
-        </span>
-        <a className="demo-back" href="../">
-          <ArrowLeft size={15} aria-hidden="true" /> Volver a la portada
-        </a>
-      </header>
-      <main className="demo-main">
-        <div className="demo-intro">
           <div>
-            <p className="eyebrow">PRUÉBALO AQUÍ</p>
-            <h1>Del código a la arquitectura.</h1>
-            <p>
-              Edita este ejemplo o selecciona un recurso para cambiar sus
-              propiedades.
-            </p>
-          </div>
-          <p className="demo-boundary">
-            Solo en tu navegador. Sin cuenta ni credenciales.
-            <br />
-            No crea recursos en AWS ni ejecuta Terraform.
-          </p>
-        </div>
-        <div className="demo-toolbar">
-          <div className="demo-example-picker">
-            <label htmlFor="demo-example">Ejemplo</label>
-            <select
-              id="demo-example"
-              value={exampleId}
-              onChange={(event) => loadExample(event.target.value)}
-              disabled={editing}
-            >
-              {examples.map((example) => (
-                <option key={example.id} value={example.id}>
-                  {example.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <span className="demo-toolbar-hint">
-            Prueba a cambiar <code>t3.micro</code> por <code>t3.small</code>.
-          </span>
-          <button
-            type="button"
-            onClick={() => loadExample(exampleId)}
-            disabled={editing}
-          >
-            <RotateCcw size={15} aria-hidden="true" /> Reiniciar ejemplo
-          </button>
-          <button type="button" onClick={download}>
-            <Download size={15} aria-hidden="true" /> Descargar .tf
-          </button>
-        </div>
-        <div className="demo-workspace" id="demo-workspace" tabIndex={-1}>
-          <section className="demo-code-panel" aria-labelledby="code-title">
-            <div className="demo-panel-title">
-              <FileCode2 size={16} aria-hidden="true" />
-              <h2 id="code-title">main.tf</h2>
-              <span>HCL · editable</span>
-            </div>
-            <label className="sr-only" htmlFor="demo-code">
-              Código Terraform del ejemplo
-            </label>
-            <textarea
-              ref={textarea}
-              id="demo-code"
-              aria-describedby="code-help"
-              value={code}
-              onChange={(event) => changeCode(event.target.value)}
-              readOnly={editing}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoComplete="off"
-              autoCorrect="off"
-              wrap="off"
-            />
-            <div className="demo-code-footer" id="code-help">
-              <Code2 size={14} aria-hidden="true" /> Cambios en memoria · se
-              pierden al recargar
-            </div>
-          </section>
-          <section className="demo-graph-panel" aria-labelledby="graph-title">
-            <div className="demo-panel-title">
-              <Network size={16} aria-hidden="true" />
-              <h2 id="graph-title">Arquitectura</h2>
-              <span>
-                {lastValid
-                  ? `${lastValid.resources.length} recursos`
-                  : "Cargando"}
-              </span>
-            </div>
-            <p
-              className={`demo-graph-status ${stale ? "is-stale" : ""}`}
-              role="status"
-            >
-              {working
-                ? "Interpretando el código…"
-                : fresh
-                  ? "Vista del código actual · selecciona un recurso"
-                  : lastValid
-                    ? "Última vista válida · corrige el código para actualizar"
-                    : "Preparando el ejemplo…"}
-            </p>
-            {lastValid ? (
-              <DemoGraph
-                analysis={lastValid}
-                selected={selected}
-                onSelect={setSelected}
-              />
-            ) : (
-              <p className="demo-empty">
-                Cargando el analizador en tu navegador…
-              </p>
-            )}
-            {lastValid && (
-              <CreateForm
-                resources={lastValid.resources}
-                selected={selected}
-                disabled={!fresh}
-                onCreate={(spec) => void createResource(spec)}
-              />
-            )}
-          </section>
-          <Inspector
-            resource={resource}
-            disabled={!fresh}
-            onApply={(property, value) => void applyProperty(property, value)}
-            onSource={goToSource}
-          />
-        </div>
-        <div className="demo-notice" role="status">
-          {notice}
-        </div>
-        {error && (
-          <div className="demo-error" role="alert">
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setError("");
-                setWorking(true);
-                setEpoch((value) => value + 1);
-              }}
-            >
-              Reintentar análisis
+            <button onClick={() => openExample(exampleId)}>
+              <RotateCcw size={14} />
+              Reiniciar ejemplo
+            </button>
+            <button onClick={() => download("terradock-demo.tf", code)}>
+              <Download size={14} />
+              Descargar .tf
             </button>
           </div>
-        )}
-        {diagnostics.length > 0 && (
-          <section className="demo-diagnostics" aria-label="Diagnósticos HCL">
-            <h2>Revisa el código</h2>
-            <ul>
-              {diagnostics.slice(0, 12).map((diagnostic, index) => (
-                <li key={index}>
-                  <strong>
-                    Línea {diagnostic.line} ·{" "}
-                    {diagnostic.severity === "error" ? "Error" : "Aviso"}
-                  </strong>
-                  <p>{diagnostic.message}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <footer className="demo-footer">
-          <p>
-            Representa recursos declarados y referencias. No valida proveedores
-            ni despliegues; las variables y los módulos no se evalúan.
-          </p>
-          <a href="https://github.com/RenzoAL7/TerraDock#opción-2-descargarlo-para-usar-tus-archivos">
-            Abrir tus archivos con la app local{" "}
-            <ArrowRight size={14} aria-hidden="true" />
-          </a>
-          <div>
-            <a href={parserLicensesUrl}>Licencias del analizador</a>
-            <a href={fontLicensesUrl}>Licencias de fuentes</a>
+        </div>
+        <DemoEditor
+          key={project}
+          value={code}
+          highlight={linked}
+          diagnostics={current ? diagnostics : []}
+          reveal={reveal}
+          onRevealed={revealed}
+          onChange={changeCode}
+          onCursor={(line) => {
+            // Code → diagram: the caret chooses the resource it is in.
+            const target = resourceAtLine(resources, FILE, code, line);
+            if (target && target.id !== selected) {
+              setSelected(target.id);
+              focusOn(target.id);
+            }
+          }}
+        />
+      </div>
+    </Fragment>
+  );
+  const diagramPane = (
+    <Fragment key="diagram">
+      {live ? (
+        <ArchitectureCanvas
+          resources={resources}
+          edges={edges}
+          selected={selected}
+          query={query}
+          onSelect={(id) => selectResource(id, true)}
+          focus={focus}
+          resetKey={`${live.project}:${view}`}
+          project={live.project}
+          created={placeId}
+          onPlaced={placed}
+          onCreate={startCreate}
+          onArrange={arranged}
+          onReplaced={replaced}
+          restore={restoreArrangement}
+          history={{
+            undo: history.past.at(-1)?.label,
+            redo: history.future[0]?.label,
+            onUndo: undo,
+            onRedo: redo,
+          }}
+          canExport={false}
+        />
+      ) : (
+        <div className="graph-surface">
+          <div className="editor-loading">
+            {engineError ? "El diagrama no está disponible." : "Abriendo…"}
           </div>
-        </footer>
-      </main>
+        </div>
+      )}
+    </Fragment>
+  );
+  const divider = (
+    <Splitter
+      key="divider"
+      label={codeFirst ? "Tamaño del código" : "Tamaño del diagrama"}
+      value={codeFirst ? 100 - split : split}
+      initial={codeFirst ? 100 - DIAGRAM_SHARE : DIAGRAM_SHARE}
+      onChange={(first) => setSplit(codeFirst ? 100 - first : first)}
+    />
+  );
+  const swap = (
+    <button
+      key="swap"
+      className="icon-button swap-sides"
+      aria-label={swapLabel}
+      title={swapLabel}
+      onClick={() => setCodeFirst(!codeFirst)}
+    >
+      <ArrowLeftRight size={14} />
+    </button>
+  );
+  const panes =
+    view === "split"
+      ? codeFirst
+        ? [codePane, divider, diagramPane, swap]
+        : [diagramPane, divider, codePane, swap]
+      : view === "architecture"
+        ? [diagramPane]
+        : view === "code"
+          ? [codePane]
+          : [];
+  const withInspector = Boolean(resource) && view === "architecture";
+
+  return (
+    <div className="app-shell">
+      <a
+        className="skip-link"
+        href="#demo-code"
+        onClick={(event) => {
+          event.preventDefault();
+          openCode(FILE, 1);
+        }}
+      >
+        Saltar al editor
+      </a>
+      <header className="topbar">
+        <button
+          className="icon-button sidebar-toggle"
+          aria-label={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
+          title={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
+          aria-expanded={sidebar}
+          onClick={() => setSidebars({ ...sidebars, [layout]: !sidebar })}
+        >
+          <PanelLeft size={18} />
+        </button>
+        <a className="brand" href="../" aria-label="TerraDock, ir a la portada">
+          <LogoMark size={24} />
+          <strong>TerraDock</strong>
+        </a>
+        <div className="top-project">
+          <h1>
+            <button
+              title="Cambiar de ejemplo"
+              onClick={() => setDialog("examples")}
+            >
+              {exampleId}
+              <ChevronDown size={14} />
+            </button>
+          </h1>
+          <span>Demo en tu navegador</span>
+        </div>
+        <nav className="view-tabs" aria-label="Vista del proyecto">
+          {VIEWS.map((v, i) => (
+            <button
+              key={v.id}
+              className={view === v.id ? "active" : ""}
+              aria-pressed={view === v.id}
+              title={`${v.label} (${i + 1})`}
+              onClick={() => setView(v.id)}
+            >
+              <span>{v.label}</span>
+              {v.id === "analysis" && issues > 0 && (
+                <small className={valid ? "" : "is-error"}>{issues}</small>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="top-actions">
+          <button
+            className="icon-button"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <a
+            className="top-button"
+            href="../#descargar"
+            title="Descargar la app"
+          >
+            <Download size={16} />
+            <span>Descargar la app</span>
+          </a>
+          <button
+            className="icon-button"
+            aria-label="Más opciones"
+            title="Más opciones"
+            popoverTarget="more-menu"
+          >
+            <Ellipsis size={18} />
+          </button>
+          <div
+            id="more-menu"
+            className="more-menu"
+            popover="auto"
+            onClick={(event) => event.currentTarget.hidePopover()}
+          >
+            <button onClick={() => setDialog("examples")}>
+              <BookOpen size={16} /> Ejemplos
+            </button>
+            <button onClick={() => setDialog("about")}>
+              <CircleHelp size={16} /> Sobre esta demo
+            </button>
+            <a href="../">
+              <ArrowLeft size={16} /> Volver a la portada
+            </a>
+          </div>
+        </div>
+      </header>
+      {engineError && (
+        <div className="global-message" role="alert">
+          <TriangleAlert size={16} />
+          <span>{engineError}</span>
+          <button
+            onClick={() => {
+              setEngineError("");
+              setEpoch((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {error && (
+        <div className="global-message" role="alert">
+          <TriangleAlert size={16} />
+          <span>{error}</span>
+          <button aria-label="Cerrar aviso" onClick={() => setError("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      {created && (
+        <div className="global-message created-message" role="status">
+          <Check size={16} />
+          <span>
+            Se añadió {created.id} al final de {FILE}.
+          </span>
+          {history.past.includes(created.step) && (
+            <button onClick={() => applyStep(created.step, true)}>
+              Deshacer
+            </button>
+          )}
+          <button aria-label="Cerrar aviso" onClick={() => setCreated(null)}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+      <div
+        className={`workspace ${sidebar ? "" : "sidebar-hidden"} ${withInspector ? "with-inspector" : ""}`}
+      >
+        {sidebar && (
+          <Explorer
+            resources={resources}
+            files={[]}
+            selected={selected}
+            activeFile=""
+            draftFiles={new Set()}
+            query={query}
+            onQuery={setQuery}
+            onResource={openResource}
+            onFile={(path) => openCode(path, 1)}
+          />
+        )}
+        <main className={`main-panel view-${view}`}>
+          {!valid && view !== "analysis" && view !== "deploy" && (
+            <button
+              className="syntax-banner"
+              onClick={() => setView("analysis")}
+            >
+              <TriangleAlert size={15} /> Hay errores de HCL. El diagrama
+              conserva la última versión válida.
+              <span>
+                Ver errores <ArrowUpRight size={14} />
+              </span>
+            </button>
+          )}
+          <div
+            className={`view-content ${view === "split" ? "split-content" : ""}`}
+            style={
+              {
+                "--split": split,
+                "--first": codeFirst ? 100 - split : split,
+              } as CSSProperties
+            }
+          >
+            {panes}
+            {view === "analysis" && (
+              <AnalysisPanel
+                resources={resources}
+                edges={edges}
+                diagnostics={diagnostics}
+                findings={findings}
+                onCode={openCode}
+                onSelect={openResource}
+              />
+            )}
+            {view === "deploy" && (
+              <div className="page-content">
+                <div className="page-inner">
+                  <header className="page-header">
+                    <h2>Despliegue local</h2>
+                    <p>
+                      En la app puedes generar un plan, aplicarlo y destruirlo
+                      en un AWS simulado en tu equipo, sin tocar tu cuenta ni
+                      recibir facturas. El diagrama marca lo que cambiaría.
+                    </p>
+                    <p>
+                      La demo vive en tu navegador y no ejecuta Terraform: para
+                      esta parte hace falta la app.
+                    </p>
+                  </header>
+                  <a className="button-primary" href="../#descargar">
+                    <Download size={15} /> Descargar la app
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+        {withInspector && (
+          <Inspector
+            resource={resource!}
+            project={{ id: project }}
+            resources={resources}
+            valid={valid}
+            drafts={properties}
+            onDraft={(key, next) =>
+              setProperties((drafts) => {
+                const rest = { ...drafts };
+                delete rest[key];
+                return next ? { ...rest, [key]: next } : rest;
+              })
+            }
+            onApply={applyProperty}
+            onCode={openCode}
+            onSelect={selectResource}
+            onClose={() => setSelected("")}
+          />
+        )}
+      </div>
+      <footer className="statusbar">
+        <span
+          role="status"
+          className={`live-status ${current && !valid ? "is-warning" : ""}`}
+        >
+          {engineError
+            ? "Sin analizador"
+            : !current
+              ? "Leyendo el código…"
+              : valid
+                ? "Diagrama al día con el código"
+                : "Diagrama en la última versión válida"}
+        </span>
+        <span>
+          Prueba a cambiar un valor en el código. No sale de tu navegador ni
+          crea recursos en AWS.
+        </span>
+      </footer>
+      {dialog === "create" && (
+        <CreateResourceDialog
+          resources={resources}
+          files={[{ path: FILE }]}
+          defaultFile={FILE}
+          singleFile
+          preferred={selected}
+          busy={creating}
+          error={createError}
+          onCreate={({ resource }) => createResource(resource)}
+          onClose={() => {
+            if (!creating) setDialog("");
+          }}
+        />
+      )}
+      {dialog === "examples" && (
+        <Dialog title="Explorar un ejemplo" onClose={() => setDialog("")}>
+          <p className="dialog-intro">
+            Al abrir uno se descartan los cambios del actual.
+          </p>
+          <div className="template-list">
+            {examples.map((example) => (
+              <button key={example.id} onClick={() => openExample(example.id)}>
+                <Network size={25} />
+                <span>
+                  <strong>{example.name}</strong>
+                  <small>{example.detail}</small>
+                </span>
+                <ArrowUpRight size={18} />
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+      {dialog === "about" && (
+        <Dialog title="Sobre esta demo" onClose={() => setDialog("")}>
+          <div className="help-content">
+            <p>
+              Es la interfaz de TerraDock con un archivo de ejemplo. Muestra lo
+              que declara el código: no valida proveedores, no evalúa variables
+              ni módulos y no ejecuta Terraform. Admite hasta 1000 líneas y 60
+              declaraciones.
+            </p>
+            <p>
+              La app, además, abre tus carpetas, guarda los cambios en tus
+              archivos, exporta el diagrama y despliega en un AWS simulado.{" "}
+              <a href="https://github.com/RenzoAL7/TerraDock#opción-2-descargarlo-para-usar-tus-archivos">
+                Abrir tus archivos con la app local
+              </a>
+            </p>
+            <p className="field-note help-licenses">
+              Avisos de terceros incluidos:{" "}
+              <a href={parserLicensesUrl}>licencias del analizador</a>,{" "}
+              <a href={layoutLicensesUrl}>
+                licencias del ordenado del diagrama
+              </a>
+              , <a href={awsIconsLicenseUrl}>iconos oficiales de AWS</a> y{" "}
+              <a href={fontLicensesUrl}>licencias de fuentes</a>.
+            </p>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
