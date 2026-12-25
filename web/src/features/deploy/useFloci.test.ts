@@ -9,6 +9,8 @@ const status = (stale = false): FlociStatus => ({
   reachable: true,
   terraform: "/usr/bin/terraform",
   terraformVersion: "1.9.8",
+  clouds: [],
+  isolated: false,
   canStart: false,
   deployed: ["aws_vpc.main"],
   variables: [],

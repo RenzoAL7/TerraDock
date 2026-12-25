@@ -30,13 +30,14 @@ func TestValidateAWSEndpoint(t *testing.T) {
 }
 
 func TestOverridesTrustTheEmulatorCA(t *testing.T) {
-	override, _ := Overrides(Layout{Aliases: []string{""}}, "https://127.0.0.1:9297", "/state/aws-emulator/9297/ca.pem")
+	awsLayout := Layout{Clouds: []string{cloudAWS}, Providers: map[string][]Provider{cloudAWS: {{}}}}
+	override, _ := Overrides(awsLayout, "https://127.0.0.1:9297", "/state/aws-emulator/9297/ca.pem")
 	for _, want := range []string{`custom_ca_bundle            = "/state/aws-emulator/9297/ca.pem"`, `ec2 = "https://127.0.0.1:9297"`} {
 		if !strings.Contains(override, want) {
 			t.Errorf("override missing %q:\n%s", want, override)
 		}
 	}
-	if floci, _ := Overrides(Layout{Aliases: []string{""}}, "http://localhost:4566", ""); strings.Contains(floci, "custom_ca_bundle") {
+	if floci, _ := Overrides(awsLayout, "http://localhost:4566", ""); strings.Contains(floci, "custom_ca_bundle") {
 		t.Error("Floci override must not set a CA bundle")
 	}
 }

@@ -1,10 +1,12 @@
-// Package floci runs Terraform against a local AWS emulator: Floci (default)
-// or the official AWS Emulator (experimental), selected at runtime.
+// Package floci runs Terraform against local cloud emulators: Floci (default),
+// for AWS, Azure, Google Cloud and Oracle Cloud, or the official AWS Emulator
+// (experimental), selected at runtime.
 //
 // Every run works on a private staging copy of the confirmed (saved) project
 // files. The user's folder is never modified: provider endpoints, credentials
 // and the state backend are redirected through override files that only exist
-// in the staging copy. Real AWS credentials from the environment are removed.
+// in the staging copy. Real credentials from the environment are removed, and
+// projects with a cloud other than AWS run in a container without internet.
 package floci
 
 import (
@@ -23,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -62,11 +65,14 @@ type Source func() Project
 type Config struct {
 	Endpoint    string // Floci endpoint; loopback or *.floci.io only.
 	AWSEndpoint string // AWS Emulator endpoint; https on loopback only.
-	Emulator    string // Initial emulator: EmulatorFloci (default) or EmulatorAWS.
-	Terraform   string // Terraform/OpenTofu binary; looked up in PATH when empty.
-	Floci       string // Floci CLI; optional, used only to start Floci.
-	Docker      string // Docker CLI; optional, used only to start AWS Emulator.
-	StateDir    string // Private directory for staging copies and state.
+	// Floci endpoints for the other clouds; https on loopback only.
+	AzureEndpoint, GCPEndpoint, OCIEndpoint string
+
+	Emulator  string // Initial emulator: EmulatorFloci (default) or EmulatorAWS.
+	Terraform string // Terraform/OpenTofu binary; looked up in PATH when empty.
+	Floci     string // Floci CLI; optional, used only to start Floci for AWS.
+	Docker    string // Docker CLI; needed by every emulator but Floci for AWS.
+	StateDir  string // Private directory for staging copies and state.
 }
 
 // Change is the planned action for one graph resource ID.
@@ -102,12 +108,17 @@ type Variable struct {
 	Description string `json:"description,omitempty"`
 	Required    bool   `json:"required"` // no default in the configuration
 	Provided    bool   `json:"provided"` // set by a tfvars file or in TerraDock
+	// Suggestion is a value the emulator accepts, such as its compartment.
+	Suggestion string `json:"suggestion,omitempty"`
 }
 
 type Status struct {
 	Emulator         string         `json:"emulator"`
 	Emulators        []EmulatorInfo `json:"emulators"`
 	Endpoint         string         `json:"endpoint"`
+	Clouds           []CloudStatus  `json:"clouds"`            // emulators the project needs
+	Isolated         bool           `json:"isolated"`          // Terraform runs in a container
+	Blocked          string         `json:"blocked,omitempty"` // why the project cannot run here
 	Reachable        bool           `json:"reachable"`
 	Terraform        string         `json:"terraform"`
 	TerraformVersion string         `json:"terraformVersion"`
@@ -190,6 +201,17 @@ func New(cfg Config, source Source) (*Runner, error) {
 	}
 	if cfg.AWSEndpoint, err = ValidateAWSEndpoint(cfg.AWSEndpoint); err != nil {
 		return nil, err
+	}
+	for _, cloud := range []struct {
+		endpoint  *string
+		byDefault string
+	}{{&cfg.AzureEndpoint, DefaultAzureEndpoint}, {&cfg.GCPEndpoint, DefaultGCPEndpoint}, {&cfg.OCIEndpoint, DefaultOCIEndpoint}} {
+		if *cloud.endpoint == "" {
+			*cloud.endpoint = cloud.byDefault
+		}
+		if *cloud.endpoint, err = ValidateAWSEndpoint(*cloud.endpoint); err != nil {
+			return nil, err
+		}
 	}
 	switch cfg.Emulator {
 	case "":
@@ -285,7 +307,9 @@ func (r *Runner) Close() {
 // resources present in the Floci state.
 func (r *Runner) Status(ctx context.Context) Status {
 	emulator := r.Emulator()
-	status := Status{Emulator: emulator, Endpoint: r.endpoint(emulator), Terraform: r.cfg.Terraform, CanStart: r.canStart(emulator), Deployed: []string{}}
+	project := r.source()
+	projectID, files := project.ID, project.Files
+	status := Status{Emulator: emulator, Endpoint: r.endpoint(emulator), Clouds: []CloudStatus{}, Terraform: r.cfg.Terraform, CanStart: r.canStart(emulator), Deployed: []string{}}
 	for _, id := range []string{EmulatorFloci, EmulatorAWS} {
 		status.Emulators = append(status.Emulators, EmulatorInfo{ID: id, Name: emulatorName(id), Endpoint: r.endpoint(id), Experimental: id == EmulatorAWS, CanStart: r.canStart(id)})
 	}
@@ -293,17 +317,26 @@ func (r *Runner) Status(ctx context.Context) Status {
 	if emulator == EmulatorAWS {
 		status.Reachable = r.awsReachable(ctx)
 		instance = r.awsInstance()
-	} else if req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.cfg.Endpoint+"/", nil); err == nil {
-		if resp, err := r.client.Do(req); err == nil {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-			resp.Body.Close()
-			status.Reachable = true
+	}
+	used, err := usedClouds(r.stagingDir(emulator, projectID), files, emulator)
+	if err != nil {
+		status.Blocked = err.Error()
+	}
+	variables := Variables(files, ReadTFVars(project.Dir))
+	if emulator == EmulatorFloci {
+		status.Reachable, status.Isolated = true, isolated(used)
+		for _, cloud := range used {
+			reachable := r.cloudReachable(ctx, cloud)
+			status.Clouds = append(status.Clouds, CloudStatus{ID: cloud, Name: cloudNames[cloud], Endpoint: r.cloudEndpoint(cloud), Reachable: reachable})
+			status.Reachable = status.Reachable && reachable
 		}
 	}
-	project := r.source()
-	projectID, files := project.ID, project.Files
-	variables := Variables(files, ReadTFVars(project.Dir))
-	status.TerraformVersion = r.terraformVersion()
+	if status.Isolated {
+		status.Terraform, status.TerraformVersion, status.CanStart = r.cfg.Docker, terraformVersionPinned, r.canStartClouds(used) == nil
+		suggestValues(files, variables)
+	} else {
+		status.TerraformVersion = r.terraformVersion()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range variables {
@@ -314,7 +347,7 @@ func (r *Runner) Status(ctx context.Context) Status {
 	status.Variables = variables
 	if r.job != nil {
 		job := *r.job
-		job.Log = append([]string(nil), r.job.Log...)
+		job.Log = slices.Clone(r.job.Log) // stays [] in JSON when empty
 		status.Job = &job
 	}
 	key := stateKey(emulator, projectID)
@@ -378,13 +411,25 @@ func (r *Runner) Start(action, projectID string, values map[string]string) (*Job
 	r.mu.Lock()
 	emulator := r.emulator
 	r.mu.Unlock()
-	if action == "start" && !r.canStart(emulator) {
+	used, err := usedClouds(r.stagingDir(emulator, projectID), files, emulator)
+	if err != nil {
+		return nil, err
+	}
+	inContainer := isolated(used)
+	if inContainer && action == "start" {
+		if err := r.canStartClouds(used); err != nil {
+			return nil, err
+		}
+	} else if inContainer && r.cfg.Docker == "" {
+		return nil, errNoDocker
+	}
+	if action == "start" && !inContainer && !r.canStart(emulator) {
 		if emulator == EmulatorAWS {
 			return nil, errors.New("no se encontró Docker en el PATH; AWS Emulator se ejecuta en un contenedor")
 		}
 		return nil, errors.New("no se encontró la CLI de Floci en el PATH")
 	}
-	if action != "start" && r.cfg.Terraform == "" {
+	if action != "start" && !inContainer && r.cfg.Terraform == "" {
 		return nil, errors.New("no se encontró Terraform ni OpenTofu en el PATH")
 	}
 	if action != "start" && len(files) == 0 {
@@ -490,20 +535,24 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		if emulator == EmulatorAWS {
 			return r.startAWS(ctx, job)
 		}
-		r.logf(job, "$ floci start")
-		return r.command(ctx, job, "", r.cfg.Floci, r.toolEnvironment(), nil, "start")
+		used, err := usedClouds(r.stagingDir(emulator, job.ProjectID), files, emulator)
+		if err != nil {
+			return err
+		}
+		if isolated(used) {
+			return r.startClouds(ctx, job, used)
+		}
+		return r.startFloci(ctx, job)
 	}
-	// Floci keeps its historical location so existing state is found again.
-	dir := filepath.Join(r.cfg.StateDir, safeName(job.ProjectID))
+	dir := r.stagingDir(emulator, job.ProjectID)
 	caBundle, instance := "", ""
 	if emulator == EmulatorAWS {
-		dir = filepath.Join(r.cfg.StateDir, "aws", safeName(job.ProjectID))
 		if instance = r.awsInstance(); instance == "" {
 			return errors.New("AWS Emulator no está en marcha; inícialo primero")
 		}
 		caBundle = r.awsCA()
 	}
-	layout, err := Stage(dir, files, r.endpoint(emulator), caBundle, ReadTFVars(project.Dir), vars)
+	layout, err := Stage(dir, files, Target{Emulator: emulator, Endpoint: r.endpoint(emulator), CABundle: caBundle}, ReadTFVars(project.Dir), vars)
 	if err != nil {
 		return err
 	}
@@ -513,20 +562,35 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		}
 	}
 	r.logf(job, "Copia de trabajo: %s", dir)
-	r.logf(job, "Endpoint %s: %s · proyecto %s", emulatorName(emulator), r.endpoint(emulator), name)
-	if layout.GeneratedProvider {
-		r.logf(job, "El proyecto no declara provider \"aws\"; se usa uno temporal para %s.", emulatorName(emulator))
+	if layout.Isolated() {
+		r.logf(job, "Proyecto %s · Terraform %s en un contenedor: plan, aplicar y destruir no tienen salida a internet.", name, terraformVersionPinned)
+	} else {
+		r.logf(job, "Endpoint %s: %s · proyecto %s", emulatorName(emulator), r.endpoint(emulator), name)
+	}
+	for _, cloud := range layout.Clouds {
+		if layout.Generated(cloud) {
+			r.logf(job, "El proyecto no declara provider %q; se usa uno temporal para %s.", cloud, emulatorName(emulator))
+		}
 	}
 	// Terraform reports an error on every command when this folder is missing.
-	if err := os.MkdirAll(r.pluginCache(), 0o700); err != nil {
+	if err := errors.Join(os.MkdirAll(r.pluginCache(), 0o700), changeRuntime(dir, layout.Isolated())); err != nil {
 		return errors.New("no se pudo preparar la copia de trabajo")
 	}
-	env := r.environment(dir, emulator, caBundle)
+	runtime := r.hostTerraform(dir, emulator, caBundle)
+	if layout.Isolated() {
+		if runtime, err = r.isolatedTerraform(ctx, dir, layout.Clouds); err != nil {
+			return err
+		}
+	}
 	tf := func(args ...string) error {
 		r.logf(job, "$ terraform %s", strings.Join(args, " "))
-		return r.command(ctx, job, dir, r.cfg.Terraform, env, nil, args...)
+		return r.terraform(ctx, job, runtime, args...)
 	}
 	if err := tf("init", "-input=false", "-no-color", "-reconfigure"); err != nil {
+		return err
+	}
+	// Modules may bring providers that the project's own files do not show.
+	if err := checkInstalled(dir, layout.Clouds); err != nil {
 		return err
 	}
 	switch job.Action {
@@ -534,7 +598,7 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		if err := tf("plan", "-input=false", "-no-color", "-out=terradock.tfplan"); err != nil {
 			return err
 		}
-		plan, err := r.readPlan(ctx, dir, env)
+		plan, err := r.readPlan(ctx, runtime)
 		if err != nil {
 			return err
 		}
@@ -549,7 +613,7 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		delete(r.plans, key) // a plan file can only be applied once
 		r.mu.Unlock()
 		if err != nil {
-			r.readPartialState(ctx, key, instance, dir, env)
+			r.readPartialState(ctx, key, instance, runtime)
 			return err
 		}
 	case "destroy":
@@ -559,22 +623,48 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		delete(r.plans, key)
 		r.mu.Unlock()
 		if err != nil {
-			r.readPartialState(ctx, key, instance, dir, env)
+			r.readPartialState(ctx, key, instance, runtime)
 			return err
 		}
 	}
-	return r.readState(ctx, key, instance, dir, env)
+	return r.readState(ctx, key, instance, runtime)
 }
 
-// toolEnvironment is the user's environment without AWS_* or TF_* variables,
-// so real credentials, profiles or endpoints never reach a child process.
+// stagingDir is the private copy of a project. Floci keeps its historical
+// location so existing state is found again.
+func (r *Runner) stagingDir(emulator, projectID string) string {
+	if emulator == EmulatorAWS {
+		return filepath.Join(r.cfg.StateDir, "aws", safeName(projectID))
+	}
+	return filepath.Join(r.cfg.StateDir, safeName(projectID))
+}
+
+var errNoDocker = errors.New("no se encontró Docker en el PATH; Azure, Google Cloud y Oracle Cloud se simulan en contenedores")
+
+// canStartClouds explains what is missing to start the emulators in used.
+func (r *Runner) canStartClouds(used []string) error {
+	if r.cfg.Docker == "" {
+		return errNoDocker
+	}
+	if slices.Contains(used, cloudAWS) && r.cfg.Floci == "" && !r.flociReachable(context.Background()) {
+		return errors.New("no se encontró la CLI de Floci en el PATH; hace falta para simular AWS")
+	}
+	return nil
+}
+
+// cloudVariables are the prefixes of variables with cloud credentials,
+// profiles or endpoints, and of every Terraform setting.
+var cloudVariables = []string{"AWS_", "TF_", "ARM_", "AZURE_", "OCI_", "GOOGLE_", "GCLOUD_", "CLOUDSDK_"}
+
+// toolEnvironment is the user's environment without cloudVariables, so real
+// credentials, profiles or endpoints never reach a child process.
 // CHECKPOINT_DISABLE stops Terraform's update check from calling HashiCorp.
 func (r *Runner) toolEnvironment() []string {
 	env := make([]string, 0, len(os.Environ())+12)
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
 		upper := strings.ToUpper(key)
-		if strings.HasPrefix(upper, "AWS_") || strings.HasPrefix(upper, "TF_") {
+		if slices.ContainsFunc(cloudVariables, func(prefix string) bool { return strings.HasPrefix(upper, prefix) }) {
 			continue
 		}
 		env = append(env, kv)
@@ -624,22 +714,44 @@ func (r *Runner) command(ctx context.Context, job *Job, dir, binary string, env 
 		cmd.Env = env
 	}
 	cmd.WaitDelay = 5 * time.Second
-	if binary == r.cfg.Terraform {
-		// Asked to stop, Terraform finishes the resources in progress and
-		// writes them to its state; it is only killed after the grace period.
-		cmd.WaitDelay = r.grace
-		isolate(cmd)
-		cmd.Cancel = func() error {
-			if canInterrupt {
-				r.logf(job, "Deteniendo Terraform: espera a que guarde su estado…")
-			}
-			return interrupt(cmd)
+	return r.stream(job, cmd, filepath.Base(binary)+" "+args[0])
+}
+
+// terraform runs one Terraform command and logs its output. Asked to stop,
+// Terraform finishes the resources in progress and writes them to its state;
+// it is only killed after the grace period.
+func (r *Runner) terraform(ctx context.Context, job *Job, tf *terraform, args ...string) error {
+	binary, argv, container := tf.prepare(args)
+	cmd := exec.CommandContext(ctx, binary, argv...)
+	cmd.Dir, cmd.Env, cmd.WaitDelay = tf.dir, tf.env, r.grace
+	isolate(cmd)
+	cmd.Cancel = func() error {
+		if canInterrupt || container != "" {
+			r.logf(job, "Deteniendo Terraform: espera a que guarde su estado…")
 		}
+		if container != "" && r.dockerAfter(ctx, "kill", "--signal", "INT", container) == nil {
+			return nil
+		}
+		return interrupt(cmd)
 	}
+	name := filepath.Base(binary)
+	if container != "" {
+		name = "terraform"
+	}
+	err := r.stream(job, cmd, name+" "+args[0])
+	if container != "" && ctx.Err() != nil {
+		// Killing the Docker client leaves its container running.
+		_ = r.dockerAfter(ctx, "rm", "-f", container)
+	}
+	return err
+}
+
+// stream runs cmd and copies what it prints to the log of the job.
+func (r *Runner) stream(job *Job, cmd *exec.Cmd, name string) error {
 	reader, writer := io.Pipe()
 	cmd.Stdout, cmd.Stderr = writer, writer
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("no se pudo ejecutar %s: %w", filepath.Base(binary), err)
+		return fmt.Errorf("no se pudo ejecutar %s: %w", name, err)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -655,19 +767,20 @@ func (r *Runner) command(ctx context.Context, job *Job, dir, binary string, env 
 	writer.Close()
 	<-done
 	if err != nil {
-		return fmt.Errorf("%s %s terminó con error", filepath.Base(binary), args[0])
+		return fmt.Errorf("%s terminó con error", name)
 	}
 	return nil
 }
 
-func (r *Runner) output(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, r.cfg.Terraform, args...)
-	cmd.Dir, cmd.Env = dir, env
+func (tf *terraform) output(ctx context.Context, args ...string) ([]byte, error) {
+	binary, argv, _ := tf.prepare(args)
+	cmd := exec.CommandContext(ctx, binary, argv...)
+	cmd.Dir, cmd.Env = tf.dir, tf.env
 	return cmd.Output()
 }
 
-func (r *Runner) readPlan(ctx context.Context, dir string, env []string) (*Plan, error) {
-	out, err := r.output(ctx, dir, env, "show", "-json", "terradock.tfplan")
+func (r *Runner) readPlan(ctx context.Context, tf *terraform) (*Plan, error) {
+	out, err := tf.output(ctx, "show", "-json", "terradock.tfplan")
 	if err != nil {
 		return nil, errors.New("no se pudo leer el plan generado")
 	}
@@ -676,16 +789,16 @@ func (r *Runner) readPlan(ctx context.Context, dir string, env []string) (*Plan,
 
 // readPartialState records what a failed or canceled run left in the emulator.
 // The job's context may already be over, so it gets its own time limit.
-func (r *Runner) readPartialState(ctx context.Context, key, instance, dir string, env []string) {
+func (r *Runner) readPartialState(ctx context.Context, key, instance string, tf *terraform) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stateTimeout)
 	defer cancel()
-	_ = r.readState(ctx, key, instance, dir, env)
+	_ = r.readState(ctx, key, instance, tf)
 }
 
-func (r *Runner) readState(ctx context.Context, key, instance, dir string, env []string) error {
+func (r *Runner) readState(ctx context.Context, key, instance string, tf *terraform) error {
 	ids := []string{}
-	if _, err := os.Stat(filepath.Join(dir, "terraform.tfstate")); err == nil {
-		out, err := r.output(ctx, dir, env, "show", "-json")
+	if _, err := os.Stat(filepath.Join(tf.dir, "terraform.tfstate")); err == nil {
+		out, err := tf.output(ctx, "show", "-json")
 		if err != nil {
 			return errors.New("no se pudo leer el estado del emulador")
 		}
