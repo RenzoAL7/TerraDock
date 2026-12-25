@@ -104,6 +104,9 @@ func inspect(files map[string]string) (Layout, error) {
 			return layout, fmt.Errorf("corrige los errores HCL de %s antes de desplegar en local", name)
 		}
 		for _, block := range parsed.Body.(*hclsyntax.Body).Blocks {
+			if cloud := otherCloud(block); cloud != "" {
+				return layout, fmt.Errorf("el emulador solo simula AWS y %s declara recursos de %s: Terraform los crearía en tu cuenta real, así que TerraDock no lo ejecuta", name, cloud)
+			}
 			switch {
 			case block.Type == "terraform":
 				for _, nested := range block.Body.Blocks {
@@ -133,6 +136,28 @@ func inspect(files map[string]string) (Layout, error) {
 	}
 	sort.Strings(layout.Aliases)
 	return layout, nil
+}
+
+// otherClouds are the providers that reach a real account: only the aws
+// provider is redirected to the emulator, the rest would use the credentials
+// saved on this computer.
+var otherClouds = map[string]string{
+	"oci": "Oracle Cloud", "google": "Google Cloud", "azurerm": "Azure", "azuread": "Azure", "azapi": "Azure",
+}
+
+// otherCloud names the cloud a block belongs to, or "" when it is not one of
+// otherClouds.
+func otherCloud(block *hclsyntax.Block) string {
+	if len(block.Labels) == 0 {
+		return ""
+	}
+	switch block.Type {
+	case "provider", "resource", "data", "ephemeral":
+		provider, _, _ := strings.Cut(block.Labels[0], "_")
+		provider, _, _ = strings.Cut(provider, "-") // google-beta
+		return otherClouds[provider]
+	}
+	return ""
 }
 
 // Overrides renders the override file (backend + provider redirection) and,
