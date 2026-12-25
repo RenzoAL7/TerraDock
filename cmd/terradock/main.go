@@ -243,6 +243,10 @@ func run() error {
 		}
 		return nil
 	case <-ctx.Done():
+		if runner.Cancel() {
+			log.Print("Hay una operación del emulador en curso: esperando a que termine. Pulsa Ctrl+C otra vez para salir ya.")
+		}
+		stop() // a second Ctrl+C exits at once
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := httpServer.Shutdown(shutdownCtx); err != nil {

@@ -33,6 +33,8 @@ const (
 	DefaultEndpoint = "http://localhost:4566"
 	maxLogLines     = 2000
 	jobTimeout      = 20 * time.Minute
+	stopGrace       = 30 * time.Second
+	stateTimeout    = 30 * time.Second
 	overrideFile    = "terradock_floci_override.tf"
 	providerFile    = "terradock_floci_provider.tf"
 )
@@ -123,6 +125,8 @@ type Runner struct {
 	mu       sync.Mutex
 	job      *Job
 	cancel   context.CancelFunc
+	done     chan struct{} // closed when the last started job has finished
+	grace    time.Duration // time Terraform gets to stop before being killed
 	emulator string
 	plans    map[string]*Plan    // emulator+project → last plan
 	deployed map[string][]string // emulator+project → resources in its state
@@ -222,7 +226,7 @@ func New(cfg Config, source Source) (*Runner, error) {
 	if err := os.MkdirAll(cfg.StateDir, 0o700); err != nil {
 		return nil, fmt.Errorf("prepare floci state dir: %w", err)
 	}
-	return &Runner{cfg: cfg, source: nativeOnly(source), client: &http.Client{Timeout: 1500 * time.Millisecond}, emulator: cfg.Emulator, plans: map[string]*Plan{}, deployed: map[string][]string{}, instances: map[string]string{}, values: map[string]map[string]string{}}, nil
+	return &Runner{cfg: cfg, source: nativeOnly(source), client: &http.Client{Timeout: 1500 * time.Millisecond}, emulator: cfg.Emulator, grace: stopGrace, plans: map[string]*Plan{}, deployed: map[string][]string{}, instances: map[string]string{}, values: map[string]map[string]string{}}, nil
 }
 
 func stateKey(emulator, projectID string) string { return emulator + "\x00" + projectID }
@@ -263,12 +267,17 @@ func (r *Runner) SetEmulator(id string) error {
 	return nil
 }
 
+// Close cancels the running job and waits for it: leaving earlier would drop
+// what Terraform is still writing to its state.
 func (r *Runner) Close() {
 	r.mu.Lock()
-	if r.cancel != nil {
-		r.cancel()
-	}
+	cancel, done := r.cancel, r.done
 	r.mu.Unlock()
+	if cancel == nil {
+		return
+	}
+	cancel()
+	<-done
 }
 
 // Status reports emulator reachability, the current job and, for the open
@@ -427,8 +436,12 @@ func (r *Runner) Start(action, projectID string, values map[string]string) (*Job
 	r.seq++
 	job := &Job{ID: fmt.Sprintf("job-%d", r.seq), Action: action, Emulator: emulator, ProjectID: projectID, State: "running", Log: []string{}, Started: time.Now()}
 	ctx, cancel := context.WithTimeout(context.Background(), jobTimeout)
-	r.job, r.cancel = job, cancel
-	go r.run(ctx, cancel, job, project, vars)
+	done := make(chan struct{})
+	r.job, r.cancel, r.done = job, cancel, done
+	go func() {
+		defer close(done)
+		r.run(ctx, cancel, job, project, vars)
+	}()
 	copy := *job
 	return &copy, nil
 }
@@ -504,6 +517,10 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 	if layout.GeneratedProvider {
 		r.logf(job, "El proyecto no declara provider \"aws\"; se usa uno temporal para %s.", emulatorName(emulator))
 	}
+	// Terraform reports an error on every command when this folder is missing.
+	if err := os.MkdirAll(r.pluginCache(), 0o700); err != nil {
+		return errors.New("no se pudo preparar la copia de trabajo")
+	}
 	env := r.environment(dir, emulator, caBundle)
 	tf := func(args ...string) error {
 		r.logf(job, "$ terraform %s", strings.Join(args, " "))
@@ -532,7 +549,7 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		delete(r.plans, key) // a plan file can only be applied once
 		r.mu.Unlock()
 		if err != nil {
-			_ = r.readState(ctx, key, instance, dir, env)
+			r.readPartialState(ctx, key, instance, dir, env)
 			return err
 		}
 	case "destroy":
@@ -542,7 +559,7 @@ func (r *Runner) execute(ctx context.Context, job *Job, project Project, vars ma
 		delete(r.plans, key)
 		r.mu.Unlock()
 		if err != nil {
-			_ = r.readState(ctx, key, instance, dir, env)
+			r.readPartialState(ctx, key, instance, dir, env)
 			return err
 		}
 	}
@@ -574,6 +591,9 @@ func registryVariable(key string) bool {
 	return upper == "TF_CLI_CONFIG_FILE" || strings.HasPrefix(upper, "TF_TOKEN_")
 }
 
+// pluginCache keeps downloaded providers, shared by every staging copy.
+func (r *Runner) pluginCache() string { return filepath.Join(r.cfg.StateDir, "plugin-cache") }
+
 // environment is the Terraform run environment: the sanitized environment,
 // the user's registry settings, and test credentials and endpoints that only
 // point at the selected emulator. AWS Emulator serves https with its own CA.
@@ -593,7 +613,7 @@ func (r *Runner) environment(dir, emulator, caBundle string) []string {
 		"AWS_ENDPOINT_URL="+r.endpoint(emulator), "AWS_CONFIG_FILE="+missing, "AWS_SHARED_CREDENTIALS_FILE="+missing,
 		"AWS_EC2_METADATA_DISABLED=true",
 		"TF_IN_AUTOMATION=1", "TF_INPUT=0",
-		"TF_PLUGIN_CACHE_DIR="+filepath.Join(r.cfg.StateDir, "plugin-cache"),
+		"TF_PLUGIN_CACHE_DIR="+r.pluginCache(),
 	)
 }
 
@@ -604,6 +624,18 @@ func (r *Runner) command(ctx context.Context, job *Job, dir, binary string, env 
 		cmd.Env = env
 	}
 	cmd.WaitDelay = 5 * time.Second
+	if binary == r.cfg.Terraform {
+		// Asked to stop, Terraform finishes the resources in progress and
+		// writes them to its state; it is only killed after the grace period.
+		cmd.WaitDelay = r.grace
+		isolate(cmd)
+		cmd.Cancel = func() error {
+			if canInterrupt {
+				r.logf(job, "Deteniendo Terraform: espera a que guarde su estado…")
+			}
+			return interrupt(cmd)
+		}
+	}
 	reader, writer := io.Pipe()
 	cmd.Stdout, cmd.Stderr = writer, writer
 	if err := cmd.Start(); err != nil {
@@ -640,6 +672,14 @@ func (r *Runner) readPlan(ctx context.Context, dir string, env []string) (*Plan,
 		return nil, errors.New("no se pudo leer el plan generado")
 	}
 	return ParsePlan(out)
+}
+
+// readPartialState records what a failed or canceled run left in the emulator.
+// The job's context may already be over, so it gets its own time limit.
+func (r *Runner) readPartialState(ctx context.Context, key, instance, dir string, env []string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stateTimeout)
+	defer cancel()
+	_ = r.readState(ctx, key, instance, dir, env)
 }
 
 func (r *Runner) readState(ctx context.Context, key, instance, dir string, env []string) error {
