@@ -143,8 +143,16 @@ test("explains availability and gives every link a real destination", async ({
       const response = await request.get(new URL(href!, page.url()).href);
       expect(response.ok()).toBe(true);
       expect(await response.text()).toContain("CC BY-ND 2.0");
-    } else if (href === "./demo/") {
+    } else if (/(?:oci-icons|os-logos)-license-/.test(href!)) {
+      const response = await request.get(new URL(href!, page.url()).href);
+      expect(response.ok()).toBe(true);
+      expect(await response.text()).toContain("TerraDock is an independent");
+    } else if (href === "./en/") {
       const response = await request.get(new URL(href, page.url()).href);
+      expect(response.ok()).toBe(true);
+      expect(await response.text()).toContain('<html lang="en">');
+    } else if (/^\.\/demo\/(?:#web-app)?$/.test(href!)) {
+      const response = await request.get(new URL(href!, page.url()).href);
       expect(response.ok()).toBe(true);
       expect(await response.text()).toContain("Demo interactiva");
     } else {
@@ -156,6 +164,7 @@ test("explains availability and gives every link a real destination", async ({
   for (const [label, hash] of [
     ["Descargar", "#descargar"],
     ["Cómo funciona", "#como-funciona"],
+    ["Arquitecturas", "#arquitecturas"],
     ["Funciones", "#funciones"],
   ]) {
     await page
@@ -353,7 +362,7 @@ test("the policy lets Cloudflare count visits, and nothing else go out", async (
   expect(outcomes).toEqual(["blocked", "blocked"]);
 });
 
-for (const path of ["/", "/demo/"]) {
+for (const path of ["/", "/en/", "/demo/"]) {
   test(`${path} has a title, a description and an image for shared links`, async ({
     page,
     request,
@@ -373,5 +382,132 @@ for (const path of ["/", "/demo/"]) {
     expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([
       1200, 630,
     ]);
+  });
+}
+
+test("the page is also in English, and each version leads to the other", async ({
+  page,
+  request,
+}) => {
+  const failed: string[] = [];
+  page.on("pageerror", (error) => failed.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400) failed.push(response.url());
+  });
+  const root = page.locator("html");
+  const title = page.getByRole("heading", { level: 1 });
+  await page.goto("/");
+  await expect(root).toHaveAttribute("lang", "es");
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page).toHaveURL(/\/en\/$/);
+  await expect(root).toHaveAttribute("lang", "en");
+  await expect(title).toHaveText("Understand your Terraform code");
+  await expect(page).toHaveTitle("TerraDock: understand your Terraform code");
+  // The demo is not translated: the page says so before anyone opens it.
+  await expect(page.getByText(/are in Spanish for now/)).toBeVisible();
+  for (const [language, path] of [
+    ["es", "/"],
+    ["en", "/en/"],
+    ["x-default", "/en/"],
+  ])
+    await expect(
+      page.locator(`link[rel="alternate"][hreflang="${language}"]`),
+    ).toHaveAttribute("href", `https://terradock.renzoaguilar.dev${path}`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://terradock.renzoaguilar.dev/en/",
+  );
+
+  // Its own links work from its own folder.
+  const targets = await page
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
+  for (const href of new Set(targets)) {
+    if (href.startsWith("#")) await expect(page.locator(href)).toHaveCount(1);
+    else if (!href.startsWith("https:"))
+      expect(
+        (await request.get(new URL(href, page.url()).href)).status(),
+        href,
+      ).toBe(200);
+  }
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Architectures" })
+    .click();
+  await expect(page.locator("#architectures")).toBeInViewport();
+  await page.getByRole("link", { name: "Español" }).click();
+  await expect(title).toHaveText("Entiende tu código Terraform");
+  expect(failed).toEqual([]);
+});
+
+test("shows several architectures, and opens each one in the demo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const section = page.locator("#arquitecturas");
+  const drawing = section.getByRole("img");
+  await expect(drawing).toHaveAccessibleName(/^Aplicación web\./);
+  const choose = (list: string, name: string) =>
+    section
+      .getByRole("list", { name: list })
+      .getByRole("button", { name, exact: true })
+      .click();
+  for (const [list, name, clouds] of [
+    ["En una sola nube", "API sin servidores", "AWS"],
+    ["En una sola nube", "Red en Oracle Cloud", "Oracle Cloud"],
+    ["Multicloud", "Copia en otra nube", "AWS + Oracle Cloud"],
+    ["Multicloud", "La misma web en dos nubes", "AWS + Oracle Cloud"],
+    [
+      "Multicloud",
+      "Aplicación y datos en nubes distintas",
+      "AWS + Oracle Cloud",
+    ],
+  ]) {
+    await choose(list, name);
+    await expect(drawing).toHaveAccessibleName(new RegExp(`^${name}\\.`));
+    await expect(section.getByRole("button", { pressed: true })).toHaveText(
+      name,
+    );
+    await expect(section.locator(".architecture-heading span")).toHaveText(
+      clouds,
+    );
+    // No name is cut by the edge of its card.
+    expect(
+      await drawing.evaluate((svg) =>
+        [...svg.querySelectorAll(".diagram-piece, .diagram-person")]
+          .filter((piece) => {
+            const card = piece.querySelector("rect")!.getBoundingClientRect();
+            return [...piece.querySelectorAll("text")].some(
+              (text) => text.getBoundingClientRect().right > card.right - 4,
+            );
+          })
+          .map((piece) => piece.textContent),
+      ),
+    ).toEqual([]);
+  }
+  await section.getByRole("link", { name: "Abrir en la demo" }).click();
+  await expect(page).toHaveURL(/\/demo\/#multicloud-database$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "multicloud-database",
+  );
+});
+
+for (const path of ["/", "/en/"]) {
+  test(`the header of ${path} fits at every width`, async ({ page }) => {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 521, 860, 1150, 1151, 1240, 1241]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(() => {
+          const header = document.querySelector(".header-inner")!;
+          return [
+            document.documentElement.scrollWidth - window.innerWidth,
+            header.scrollWidth - header.clientWidth,
+          ];
+        }),
+        `${width}px`,
+      ).toEqual([0, 0]);
+    }
   });
 }

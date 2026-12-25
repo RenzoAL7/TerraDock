@@ -2,6 +2,7 @@ import { ArrowRight, FileCode2, Network } from "lucide-react";
 import instanceIcon from "../assets/aws/Arch_Amazon-EC2_64.svg";
 import vpcIcon from "../assets/aws/Arch_Amazon-Virtual-Private-Cloud_64.svg";
 import subnetIcon from "../assets/aws/Private-subnet_32.svg";
+import { useText } from "./text";
 
 const exampleCode = [
   "# payments-api / main.tf",
@@ -23,6 +24,7 @@ const exampleCode = [
 ];
 
 function CodeSample() {
+  const { example } = useText();
   return (
     <div className="example-code">
       <div className="example-panel-heading">
@@ -30,7 +32,7 @@ function CodeSample() {
           <FileCode2 size={14} /> main.tf
         </span>
       </div>
-      <pre aria-label="Fragmento ilustrativo de Terraform: VPC, subnet e instancia EC2">
+      <pre aria-label={example.code}>
         <code>
           {exampleCode.map((line, index) => (
             <span
@@ -70,15 +72,16 @@ function CodeSample() {
 }
 
 function ArchitectureSample() {
+  const { example } = useText();
   return (
     <div
       className="example-architecture"
       role="img"
-      aria-label="Arquitectura de ejemplo: la VPC main contiene la subnet app, que contiene la instancia EC2 api de tipo t3.micro. Son recursos declarados, no un despliegue verificado."
+      aria-label={example.architectureAlt}
     >
       <div className="example-panel-heading">
         <span>
-          <Network size={14} /> Arquitectura
+          <Network size={14} /> {example.architecture}
         </span>
       </div>
       <div className="architecture-canvas">
@@ -113,21 +116,22 @@ function ArchitectureSample() {
 }
 
 export function EditorExample() {
+  const { example, paths, sections } = useText();
   return (
     <figure
       className="editor-example"
-      id="ejemplo"
+      id={sections.example}
       tabIndex={-1}
       aria-labelledby="example-caption"
     >
       <div className="example-topbar">
         <span className="example-project">payments-api</span>
-        <span className="example-badge">Ejemplo estático</span>
+        <span className="example-badge">{example.badge}</span>
       </div>
       <div
         className="example-scroll"
         role="region"
-        aria-label="Muestra del editor: código a la izquierda y arquitectura a la derecha"
+        aria-label={example.region}
         tabIndex={0}
       >
         <div className="example-split">
@@ -136,9 +140,9 @@ export function EditorExample() {
         </div>
       </div>
       <figcaption id="example-caption">
-        <span>No edita archivos ni representa infraestructura desplegada.</span>
-        <a className="text-link" href="./demo/">
-          Abrir demo interactiva <ArrowRight size={16} aria-hidden="true" />
+        <span>{example.caption}</span>
+        <a className="text-link" href={paths.demo}>
+          {example.open} <ArrowRight size={16} aria-hidden="true" />
         </a>
       </figcaption>
     </figure>

@@ -1,9 +1,11 @@
 import { Moon, Sun } from "lucide-react";
 import { toggleSiteTheme, useSiteTheme } from "./siteTheme";
+import { useText } from "./text";
 
 export function ThemeToggle() {
+  const { theme } = useText();
   const dark = useSiteTheme() === "dark";
-  const label = dark ? "Usar tema claro" : "Usar tema oscuro";
+  const label = dark ? theme.light : theme.dark;
   return (
     <button
       type="button"
