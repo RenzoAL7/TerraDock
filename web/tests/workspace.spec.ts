@@ -1700,7 +1700,7 @@ test("la ayuda enlaza los avisos de licencia que incluye el binario", async ({
   const layoutText = await (
     await request.get((await layout.getAttribute("href"))!)
   ).text();
-  expect(layoutText).toContain("@dagrejs/dagre 3.1.3");
+  expect(layoutText).toContain("@dagrejs/dagre 3.1.5");
   expect(layoutText).toContain("Permission is hereby granted");
   expect(
     await (await request.get((await fonts.getAttribute("href"))!)).text(),

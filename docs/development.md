@@ -2,7 +2,7 @@
 
 ## Entorno
 
-Usa Go 1.25 o superior y Node.js 24. `go.mod`, `go.sum` y `web/package-lock.json` fijan las dependencias del proyecto. La demo no necesita Terraform ni una cuenta AWS. La primera instalación requiere acceso a los registros de dependencias; el uso del build local procesa los archivos en el equipo.
+Usa Go 1.26 o superior y Node.js 24 o superior. `go.mod`, `go.sum` y `web/package-lock.json` fijan las dependencias del proyecto. La demo no necesita Terraform ni una cuenta AWS. La primera instalación requiere acceso a los registros de dependencias; el uso del build local procesa los archivos en el equipo.
 
 ```sh
 make install
