@@ -7,6 +7,8 @@ import {
   bucketPrefix,
   buildResource,
   candidates,
+  freeRange,
+  nearest,
   providerOf,
   referencesOf,
   storageName,
@@ -162,6 +164,93 @@ describe("resource templates", () => {
     ]);
   });
 
+  it("writes a subnet private unless it is said to be public", () => {
+    const written = (type: string, access?: "private" | "public") =>
+      buildResource(template(type), "app", {}, { access }).attributes.slice(-1);
+    expect(written("aws_subnet")).toEqual([
+      { name: "cidr_block", value: "10.0.1.0/24" },
+    ]);
+    expect(written("aws_subnet", "public")).toEqual([
+      { name: "map_public_ip_on_launch", value: true },
+    ]);
+    for (const [access, value] of [
+      ["private", true],
+      ["public", false],
+    ] as const)
+      expect(written("oci_core_subnet", access)).toEqual([
+        { name: "prohibit_public_ip_on_vnic", value },
+      ]);
+  });
+
+  it("gives a new subnet a range that its network has free", () => {
+    const network = (id: string, name: string, expression: string) => ({
+      ...resource(id),
+      category: "network" as const,
+      properties: [
+        {
+          name,
+          expression,
+          kind: "literal" as const,
+          editable: true,
+          line: 2,
+        },
+      ],
+    });
+    const subnet = (id: string, parentId: string, range: string) => ({
+      ...network(id, "cidr_block", `"${range}"`),
+      parentId,
+    });
+    const all = [
+      network("aws_vpc.main", "cidr_block", '"10.0.0.0/16"'),
+      network("aws_vpc.main_2", "cidr_block", '"10.1.0.0/16"'),
+      subnet("aws_subnet.a", "aws_vpc.main", "10.0.1.0/24"),
+      subnet("aws_subnet.b", "aws_vpc.main", "10.0.2.0/23"),
+      network(
+        "azurerm_virtual_network.main",
+        "address_space",
+        '["10.9.0.0/16"]',
+      ),
+    ];
+    const free = (type: string, references: Record<string, string>) =>
+      freeRange(template(type), all, references);
+    expect(free("aws_subnet", { vpc_id: "aws_vpc.main.id" })).toBe(
+      "10.0.4.0/24",
+    );
+    expect(free("aws_subnet", { vpc_id: "aws_vpc.main_2.id" })).toBe(
+      "10.1.1.0/24",
+    );
+    expect(free("aws_subnet", {})).toBe("10.0.1.0/24");
+    const azure = {
+      virtual_network_name: "azurerm_virtual_network.main.name",
+    };
+    expect(free("azurerm_subnet", azure)).toBe("10.9.1.0/24");
+    expect(
+      buildResource(template("azurerm_subnet"), "app", azure, {
+        range: "10.9.1.0/24",
+      }).attributes,
+    ).toContainEqual({
+      name: "address_prefixes",
+      expression: '["10.9.1.0/24"]',
+    });
+  });
+
+  it("connects to what is selected, or to what contains it", () => {
+    const all = [
+      resource("aws_vpc.one"),
+      resource("aws_vpc.two"),
+      { ...resource("aws_subnet.app"), parentId: "aws_vpc.two" },
+      { ...resource("aws_instance.web"), parentId: "aws_subnet.app" },
+      resource("aws_s3_bucket.files"),
+    ];
+    const vpc = (selected: string) =>
+      nearest(candidates(all, "aws_vpc"), all, selected)?.id;
+    expect(vpc("aws_vpc.two")).toBe("aws_vpc.two");
+    expect(vpc("aws_subnet.app")).toBe("aws_vpc.two");
+    expect(vpc("aws_instance.web")).toBe("aws_vpc.two");
+    expect(vpc("aws_s3_bucket.files")).toBeUndefined();
+    expect(vpc("")).toBeUndefined();
+  });
+
   it("starts with the cloud the project uses", () => {
     expect(providerOf([])).toBe("AWS");
     expect(providerOf([resource("azurerm_subnet.app")])).toBe("Azure");
@@ -172,6 +261,14 @@ describe("resource templates", () => {
     expect(
       providerOf([resource("azurerm_subnet.app"), resource("aws_vpc.main")]),
     ).toBe("AWS");
+    // What is selected says it better, if it is of a cloud.
+    const both = [
+      resource("oci_core_vcn.red"),
+      resource("aws_vpc.main"),
+      resource("var.region", "variable"),
+    ];
+    expect(providerOf(both, "oci_core_vcn.red")).toBe("OCI");
+    expect(providerOf(both, "var.region")).toBe("AWS");
   });
 
   it("derives a valid bucket_prefix from long names and names starting with _", () => {

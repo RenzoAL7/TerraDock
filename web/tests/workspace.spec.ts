@@ -1216,7 +1216,7 @@ test("cada plantilla de la paleta produce un recurso válido en el servidor", as
 const createdSubnet = `
 resource "aws_subnet" "db" {
   vpc_id     = aws_vpc.main.id
-  cidr_block = "10.0.1.0/24"
+  cidr_block = "10.0.2.0/24"
 }
 `;
 
@@ -1291,7 +1291,7 @@ test("crear un recurso desde el diagrama lo escribe en el archivo, lo selecciona
   await page.getByLabel("cidr_block").fill("10.0.7.0/24");
   await expect
     .poll(() => readFile(created, "utf8"))
-    .toBe(createdSubnet.slice(1).replace("10.0.1.0/24", "10.0.7.0/24"));
+    .toBe(createdSubnet.slice(1).replace("10.0.2.0/24", "10.0.7.0/24"));
   expect(await readFile(file, "utf8")).toBe(localSource);
 });
 
@@ -2252,7 +2252,7 @@ test("⌘Z deshace en el diagrama lo creado y lo cambiado en el inspector, tambi
   const cidr = page.getByLabel("cidr_block");
   await cidr.fill("10.0.7.0/24");
   const edited =
-    localSource + createdSubnet.replace("10.0.1.0/24", "10.0.7.0/24");
+    localSource + createdSubnet.replace("10.0.2.0/24", "10.0.7.0/24");
   await expect.poll(() => readFile(file, "utf8")).toBe(edited);
 
   const canvas = page.getByTestId("architecture-canvas");
@@ -2261,7 +2261,7 @@ test("⌘Z deshace en el diagrama lo creado y lo cambiado en el inspector, tambi
   await expect
     .poll(() => readFile(file, "utf8"))
     .toBe(localSource + createdSubnet);
-  await expect(cidr).toHaveValue("10.0.1.0/24");
+  await expect(cidr).toHaveValue("10.0.2.0/24");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => readFile(file, "utf8")).toBe(localSource);
   await expect(page.getByTestId("node-aws_subnet.db")).toHaveCount(0);

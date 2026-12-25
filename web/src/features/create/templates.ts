@@ -5,6 +5,7 @@ import type {
   NewResource,
   Resource,
 } from "../../lib/types";
+import { rangeOf, subrange, type Range } from "../../lib/ranges";
 
 /** A declaration that the user picks for an argument. */
 interface Reference {
@@ -35,6 +36,8 @@ export type TemplateAttribute = { name: string } & (
     }
   | { expression: string }
   | { reference: Reference }
+  /** A free range of the network it goes in; in a list if it takes several. */
+  | { range: "text" | "list" }
   /** Another attribute of what `follows` points to, picked only once. */
   | { follows: string; attribute: string }
 );
@@ -45,6 +48,9 @@ export interface TemplateBlock {
   attributes: TemplateAttribute[];
   blocks?: TemplateBlock[];
 }
+
+/** Whether what is inside a subnet can have an address on the internet. */
+export type Access = "private" | "public";
 
 export type Provider = "AWS" | "Azure" | "Google Cloud" | "OCI";
 
@@ -57,6 +63,8 @@ export interface ResourceTemplate {
   defaultName: string;
   attributes: TemplateAttribute[];
   blocks?: TemplateBlock[];
+  /** What each choice adds, for the types that are public or private. */
+  access?: Record<Access, { attributes: TemplateAttribute[]; hint: string }>;
   /** Shown in the dialog whenever the template is chosen. */
   notice?: string;
 }
@@ -87,7 +95,7 @@ const awsTemplates: ResourceTemplate[] = [
     type: "aws_subnet",
     category: "network",
     label: "Subred",
-    description: "Rango de direcciones dentro de una VPC.",
+    description: "Parte de una VPC, pública o privada.",
     defaultName: "app",
     attributes: [
       {
@@ -99,8 +107,18 @@ const awsTemplates: ResourceTemplate[] = [
           required: true,
         },
       },
-      { name: "cidr_block", value: "10.0.1.0/24" },
+      { name: "cidr_block", range: "text" },
     ],
+    access: {
+      private: {
+        attributes: [],
+        hint: "Sus máquinas no reciben IP pública: desde internet no se llega a ellas.",
+      },
+      public: {
+        attributes: [{ name: "map_public_ip_on_launch", value: true }],
+        hint: "Sus máquinas reciben IP pública. Para salir a internet también hace falta un internet gateway y una tabla de rutas que lleve a él.",
+      },
+    },
   },
   {
     type: "aws_security_group",
@@ -279,14 +297,24 @@ const ociTemplates: ResourceTemplate[] = [
     type: "oci_core_subnet",
     category: "network",
     label: "Subred",
-    description: "Rango de direcciones dentro de una VCN.",
+    description: "Parte de una VCN, pública o privada.",
     defaultName: "app",
     attributes: [
       compartment,
       vcn,
       displayName,
-      { name: "cidr_block", value: "10.0.1.0/24" },
+      { name: "cidr_block", range: "text" },
     ],
+    access: {
+      private: {
+        attributes: [{ name: "prohibit_public_ip_on_vnic", value: true }],
+        hint: "Ninguna de sus máquinas puede tener IP pública.",
+      },
+      public: {
+        attributes: [{ name: "prohibit_public_ip_on_vnic", value: false }],
+        hint: "Sus máquinas pueden tener IP pública. Para salir a internet también hace falta un internet gateway y una tabla de rutas que lleve a él.",
+      },
+    },
   },
   {
     type: "oci_core_network_security_group",
@@ -483,7 +511,7 @@ const azureTemplates: ResourceTemplate[] = [
         follows: "virtual_network_name",
         attribute: "resource_group_name",
       },
-      { name: "address_prefixes", expression: '["10.0.1.0/24"]' },
+      { name: "address_prefixes", range: "list" },
     ],
   },
   {
@@ -647,7 +675,7 @@ const googleTemplates: ResourceTemplate[] = [
       googleResourceName,
       { name: "region", value: GOOGLE_REGION },
       reference("network", "google_compute_network", "Red VPC"),
-      { name: "ip_cidr_range", value: "10.0.1.0/24" },
+      { name: "ip_cidr_range", range: "text" },
     ],
   },
   {
@@ -806,18 +834,29 @@ export const templatesOf: Record<Provider, ResourceTemplate[]> = {
 };
 export const templates = Object.values(templatesOf).flat();
 
-/** The provider a project already works with; AWS when it does not say. */
-export function providerOf(resources: Resource[]): Provider {
-  const uses = (provider: string) =>
-    resources.some(
-      (r) =>
-        r.type.startsWith(`${provider}_`) ||
-        (r.block === "provider" && r.name.startsWith(provider)),
-    );
-  if (uses("aws")) return "AWS";
-  if (uses("azurerm")) return "Azure";
-  if (uses("google")) return "Google Cloud";
-  return uses("oci") ? "OCI" : "AWS";
+const prefixes: [string, Provider][] = [
+  ["aws", "AWS"],
+  ["azurerm", "Azure"],
+  ["google", "Google Cloud"],
+  ["oci", "OCI"],
+];
+
+/**
+ * The provider of the selected declaration or, if it has none, the one the
+ * project already works with; AWS when it does not say.
+ */
+export function providerOf(resources: Resource[], selected = ""): Provider {
+  const used = (among: Resource[]) =>
+    prefixes.find(([prefix]) =>
+      among.some(
+        (r) =>
+          r.type.startsWith(`${prefix}_`) ||
+          (r.block === "provider" && r.name.startsWith(prefix)),
+      ),
+    )?.[1];
+  return (
+    used(resources.filter((r) => r.id === selected)) ?? used(resources) ?? "AWS"
+  );
 }
 
 /** A storage account name: 3 to 24 lowercase letters and digits. */
@@ -926,6 +965,62 @@ export function candidates(resources: Resource[], type: string) {
   );
 }
 
+/**
+ * What the selected declaration offers to a reference: itself or, if it is of
+ * another type, what contains it (the VPC of a subnet).
+ */
+export function nearest(
+  options: Resource[],
+  resources: Resource[],
+  selected: string,
+) {
+  const seen = new Set<string>();
+  for (
+    let id: string | undefined = selected;
+    id && !seen.has(id);
+    id = resources.find((r) => r.id === id)?.parentId
+  ) {
+    const found = options.find((r) => r.id === id);
+    if (found) return found;
+    seen.add(id);
+  }
+}
+
+/** The ranges written in the arguments of a declaration. */
+function rangesIn(resource: Resource): Range[] {
+  return resource.properties.flatMap(({ name, value, expression }) =>
+    /cidr|^address_(space|prefixes)$/.test(name)
+      ? (
+          String(value ?? expression).match(/\d+(\.\d+){3}\/\d+/g) ?? []
+        ).flatMap((text) => rangeOf(text) ?? [])
+      : [],
+  );
+}
+
+/** A range for a new subnet that no other of its network has. */
+export function freeRange(
+  template: ResourceTemplate,
+  resources: Resource[],
+  references: Record<string, string>,
+) {
+  const chosen = Object.values(references);
+  const network = resources.find(
+    (r) =>
+      r.block === "resource" &&
+      r.category === "network" &&
+      chosen.some((expression) => expression.startsWith(`${r.id}.`)),
+  );
+  const used = network
+    ? resources.filter(
+        (r) =>
+          r.block === "resource" &&
+          r.type === template.type &&
+          r.parentId === network.id,
+      )
+    : [];
+  return subrange(network && rangesIn(network)[0], used.flatMap(rangesIn));
+}
+
 export function referenceExpression(
   target: Resource,
   { attribute, list }: { attribute?: string; list?: boolean },
@@ -969,12 +1064,14 @@ export function suggestName(template: ResourceTemplate, resources: Resource[]) {
 
 /**
  * The request for the server. `references` maps the key of a reference to the
- * chosen expression; an unassigned reference is left out of the block.
+ * chosen expression; an unassigned reference is left out of the block. `range`
+ * is the one of a subnet, private unless `access` says otherwise.
  */
 export function buildResource(
   template: ResourceTemplate,
   name: string,
   references: Record<string, string>,
+  { range = subrange(), access = "private" as Access } = {},
 ): NewResource {
   const build = (from: TemplateAttribute[], block = "") => {
     const attributes: NewAttribute[] = [];
@@ -985,6 +1082,12 @@ export function buildResource(
         attributes.push({ name: attr.name, value: attr.fromName(name) });
       else if ("expression" in attr)
         attributes.push({ name: attr.name, expression: attr.expression });
+      else if ("range" in attr)
+        attributes.push(
+          attr.range === "list"
+            ? { name: attr.name, expression: `["${range}"]` }
+            : { name: attr.name, value: range },
+        );
       else if (references[block + attr.name])
         attributes.push({
           name: attr.name,
@@ -1008,5 +1111,7 @@ export function buildResource(
       blocks: block.blocks.map((one) => nested(one, `${inside}${one.type}.`)),
     }),
   });
-  return { ...nested(template), name };
+  const block = nested(template);
+  block.attributes.push(...build(template.access?.[access].attributes ?? []));
+  return { ...block, name };
 }
