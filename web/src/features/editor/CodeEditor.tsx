@@ -207,6 +207,7 @@ export default function CodeEditor({
         acceptSuggestionOnEnter: "smart",
         suggest: {
           showStatusBar: false,
+          preview: true,
           snippetsPreventQuickSuggestions: false,
         },
         readOnly,

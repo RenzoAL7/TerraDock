@@ -26,21 +26,14 @@ function Icon({
   size: number;
 }) {
   return (
-    <>
-      {/* Oracle draws its icons in dark ink and allows no other: a light tile
-          under them, which only the dark theme shows. */}
-      {name.startsWith("OCI_") && (
-        <rect
-          className="diagram-tile"
-          x={x - 2}
-          y={y - 2}
-          width={size + 4}
-          height={size + 4}
-          rx={5}
-        />
-      )}
-      <image href={iconImages[name]} x={x} y={y} width={size} height={size} />
-    </>
+    <image
+      className={name.startsWith("OCI_") ? "diagram-oci" : undefined}
+      href={iconImages[name]}
+      x={x}
+      y={y}
+      width={size}
+      height={size}
+    />
   );
 }
 
@@ -133,6 +126,10 @@ export function ArchitectureDiagram({ id }: { id: ArchitectureId }) {
       aria-label={`${text.name}. ${text.summary}`}
     >
       <defs>
+        {/* invert(1) hue-rotate(180deg), for Oracle's icons in the dark. */}
+        <filter id="oci-dark" colorInterpolationFilters="sRGB">
+          <feColorMatrix values="0.574 -1.43 -0.144 0 1 -0.426 -0.43 -0.144 0 1 -0.426 -1.43 0.856 0 1 0 0 0 1 0" />
+        </filter>
         <marker
           id="diagram-arrow"
           viewBox="0 0 8 8"

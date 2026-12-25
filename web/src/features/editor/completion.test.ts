@@ -3,7 +3,7 @@ import type { Resource } from "../../lib/types";
 import { resourceExplanations } from "../../lib/explanations";
 import { templates } from "../create/templates";
 import catalog from "./catalog.json";
-import { complete, matching } from "./completion";
+import { complete, matching, rest } from "./completion";
 import { targets, values } from "./values";
 
 const resource = (id: string, block: Resource["block"] = "resource") =>
@@ -297,6 +297,42 @@ describe("silence", () => {
         at(before + inside("aws_instance", 'instance_type = "t3.n|"')).labels,
         before,
       ).toEqual(["t3.nano"]);
+  });
+});
+
+describe("the rest of the file", () => {
+  it("offers a new block after a comment, an argument or another block", () => {
+    for (const before of ["", "# note\n", "\n\n", 'module "a" {\n}\n\n'])
+      expect(at(`${before}reso|`).labels, before).toEqual(["resource"]);
+  });
+
+  it("does not offer again what the block says above or below", () => {
+    const block = (line: string) =>
+      at(
+        `resource "aws_subnet" "a" {\n  vpc_id = 1\n  ${line}\n  cidr_block = 2\n}\n`,
+      ).labels;
+    expect(block("vpc|")).toEqual([]);
+    expect(block("cidr_b|")).not.toContain("cidr_block");
+    expect(block("map_public|")).toContain("map_public_ip_on_launch");
+  });
+});
+
+describe("the rest of a suggestion", () => {
+  const first = (source: string) => {
+    const typed = /[\w.-]*(?=\|)/.exec(source)![0];
+    return rest(at(source).items[0], typed);
+  };
+
+  it("continues what is written, on its line", () => {
+    expect(first("reso|")).toBe('urce "" "nombre" { … }');
+    expect(first('resource "aws_vp|" "a" {\n}\n')).toBe("c");
+    expect(first(inside("aws_vpc", "cidr_b|"))).toBe("lock = ");
+  });
+
+  it("is nothing when the word is in the middle", () => {
+    const [item] = at('resource "subnet|" "a" {\n}\n').items;
+    expect(item.label).not.toMatch(/^subnet/);
+    expect(rest(item, "subnet")).toBe("");
   });
 });
 

@@ -6,6 +6,8 @@ import { preview } from "./preview";
 import {
   buildResource,
   candidates,
+  freeRange,
+  nearest,
   providerOf,
   referenceExpression,
   referencesOf,
@@ -13,6 +15,7 @@ import {
   templatesOf,
   validFileName,
   validName,
+  type Access,
   type Provider,
   type ResourceTemplate,
 } from "./templates";
@@ -35,7 +38,7 @@ function defaultReferences(
   for (const reference of referencesOf(template)) {
     const options = candidates(resources, reference.type);
     const target =
-      options.find((r) => r.id === preferred) ??
+      nearest(options, resources, preferred) ??
       // Any network will do as a start; a variable, only if it says so.
       (reference.type === "variable"
         ? options.find((r) =>
@@ -49,14 +52,16 @@ function defaultReferences(
   return chosen;
 }
 
-/** A labelled control; the error is announced as its description. */
+/** A labelled control; its error, or its hint, is announced as description. */
 function Field({
   label,
   error = "",
+  hint = "",
   children,
 }: {
   label: string;
   error?: string;
+  hint?: string;
   children: (props: {
     id: string;
     "aria-invalid": boolean;
@@ -70,11 +75,14 @@ function Field({
       {children({
         id,
         "aria-invalid": !!error,
-        "aria-describedby": error ? `${id}-error` : undefined,
+        "aria-describedby": error || hint ? `${id}-note` : undefined,
       })}
-      {error && (
-        <span className="field-error" id={`${id}-error`}>
-          {error}
+      {(error || hint) && (
+        <span
+          className={error ? "field-error" : "field-hint"}
+          id={`${id}-note`}
+        >
+          {error || hint}
         </span>
       )}
     </div>
@@ -111,12 +119,15 @@ export function CreateResourceDialog({
   }) => void;
   onClose: () => void;
 }) {
-  const [provider, setProvider] = useState(() => providerOf(resources));
+  const [provider, setProvider] = useState(() =>
+    providerOf(resources, preferred),
+  );
   const [template, setTemplate] = useState(templatesOf[provider][0]);
   const [name, setName] = useState(() => suggestName(template, resources));
   const [references, setReferences] = useState(() =>
     defaultReferences(template, resources, preferred),
   );
+  const [access, setAccess] = useState<Access>("private");
   const usable = files.filter((f) => !f.blocked);
   const [file, setFile] = useState(() =>
     usable.some((f) => f.path === defaultFile)
@@ -128,6 +139,7 @@ export function CreateResourceDialog({
     setTemplate(next);
     setName(suggestName(next, resources));
     setReferences(defaultReferences(next, resources, preferred));
+    setAccess("private");
     setNewFile("");
   };
   const chooseProvider = (next: Provider) => {
@@ -155,7 +167,10 @@ export function CreateResourceDialog({
       : files.some((f) => f.path === fileName)
         ? "Ese archivo ya existe: elígelo en la lista."
         : "";
-  const resource = buildResource(template, name, references);
+  const resource = buildResource(template, name, references, {
+    range: freeRange(template, resources, references),
+    access,
+  });
   const missing = referencesOf(template)
     .filter(({ key, required }) => required && !references[key])
     .flatMap(({ name }) => [
@@ -293,6 +308,20 @@ export function CreateResourceDialog({
               </Field>
             );
           })}
+          {template.access && (
+            <Field label="Acceso" hint={template.access[access].hint}>
+              {(props) => (
+                <select
+                  {...props}
+                  value={access}
+                  onChange={(e) => setAccess(e.target.value as Access)}
+                >
+                  <option value="private">Privada</option>
+                  <option value="public">Pública</option>
+                </select>
+              )}
+            </Field>
+          )}
         </div>
         {missing.length > 0 && (
           <p className="create-note" role="status">

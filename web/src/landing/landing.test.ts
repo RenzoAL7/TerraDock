@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { examples } from "../demo/examples";
+import { review } from "../demo/lesson/firstNetwork";
 import { practiceTexts } from "../features/analysis/practices";
 import catalog from "../features/editor/catalog.json";
 import { resourceExplanations } from "../lib/explanations";
@@ -79,6 +80,8 @@ describe("the code the site shows", () => {
   it("is aligned", () => {
     for (const { id, content } of examples)
       expect(misaligned(content), id).toEqual([]);
+    for (const { title, solution } of review([], ""))
+      expect(misaligned(solution), title).toEqual([]);
     for (const { cloud, network, subnet, server, linked, alone } of projects)
       for (const { code } of [network, subnet, server, linked, alone])
         expect(misaligned(code), cloud).toEqual([]);

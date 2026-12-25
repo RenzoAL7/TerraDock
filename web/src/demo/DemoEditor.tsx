@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Diagnostic, Resource } from "../lib/types";
 import { useSuggestions } from "./useSuggestions";
 
@@ -11,21 +11,35 @@ const TOKENS =
   /(#.*$|\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(resource|data|variable|output|locals|module|terraform|provider)\b|\b(true|false|null|var|local|each|count)\b|\b(\d+(?:\.\d+)?)\b|([{}[\]()])/g;
 const KINDS = ["comment", "string", "keyword", "constant", "number", "bracket"];
 
-function colored(text: string) {
-  const parts = [];
+function colored(text: string, ghostAt: number, ghost: string) {
+  const parts: ReactNode[] = [];
+  const add = (from: number, to: number, kind?: string) =>
+    parts.push(
+      <span key={from} className={kind && `hcl-${kind}`}>
+        {text.slice(from, to)}
+      </span>,
+    );
+  /** A piece of the line, with the suggestion in it if it goes there. */
+  const piece = (from: number, to: number, kind?: string) => {
+    if (!ghost || ghostAt < from || ghostAt >= to) return add(from, to, kind);
+    if (ghostAt > from) add(from, ghostAt, kind);
+    parts.push(faded);
+    add(ghostAt, to, kind);
+  };
+  const faded = (
+    <span key="ghost" className="demo-ghost">
+      {ghost}
+    </span>
+  );
   let from = 0;
   for (const match of text.matchAll(TOKENS)) {
     const at = match.index;
-    if (at > from) parts.push(text.slice(from, at));
-    const kind = KINDS[match.slice(1).findIndex((group) => group)];
-    parts.push(
-      <span key={at} className={`hcl-${kind}`}>
-        {match[0]}
-      </span>,
-    );
+    if (at > from) piece(from, at);
     from = at + match[0].length;
+    piece(at, from, KINDS[match.slice(1).findIndex((group) => group)]);
   }
-  parts.push(text.slice(from));
+  if (from < text.length) piece(from, text.length);
+  if (ghost && ghostAt >= text.length) parts.push(faded);
   return parts;
 }
 
@@ -33,14 +47,18 @@ const Line = memo(function Line({
   number,
   text,
   state,
+  ghostAt = 0,
+  ghost = "",
 }: {
   number: number;
   text: string;
   state: string;
+  ghostAt?: number;
+  ghost?: string;
 }) {
   return (
     <span className={`demo-line ${state}`} data-line={number}>
-      {colored(text)}
+      {colored(text, ghostAt, ghost)}
     </span>
   );
 });
@@ -116,6 +134,7 @@ export function DemoEditor({
     onRevealed();
   }, [reveal, onRevealed]);
 
+  const { ghost } = suggestions;
   const errors = new Map(
     diagnostics.map((diagnostic) => [diagnostic.line, diagnostic.message]),
   );
@@ -132,6 +151,8 @@ export function DemoEditor({
                 key={number}
                 number={number}
                 text={text}
+                ghostAt={ghost?.line === number ? ghost.column : undefined}
+                ghost={ghost?.line === number ? ghost.text : undefined}
                 state={[
                   linked && "linked-resource-line",
                   number === current && "is-current",

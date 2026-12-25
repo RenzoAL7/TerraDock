@@ -16,8 +16,12 @@ license of TerraDock and remain the property of Oracle.
 The deck holds each icon as vector shapes. The SVG files have those same shapes
 and colors, converted to the SVG format and centered in a square. Nothing was
 redrawn, recolored, rotated or stretched. Each file is named after the label the
-icon has in the deck. In the dark theme TerraDock shows them on a light tile,
-because the toolkit does not allow other colors.
+icon has in the deck.
+
+The toolkit has no icons for dark backgrounds. In the dark theme TerraDock shows
+these same files with light and dark swapped, as diagram editors do, only on
+screen: the files, the light theme and the exported diagrams keep the original
+colors.
 
 Oracle, Java and MySQL are registered trademarks of Oracle and/or its
 affiliates. TerraDock is an independent project: it is not affiliated with,

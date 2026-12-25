@@ -23,6 +23,27 @@ interface Open {
   /** Text and caret it was made for: with others, it is not valid. */
   text: string;
   caret: number;
+  /** Characters that fit in a line. */
+  columns: number;
+}
+
+/** The rest of the chosen suggestion, faded in the line of the caret. */
+export interface Ghost {
+  line: number;
+  column: number;
+  text: string;
+}
+function ghostOf(engine: Engine, open: Open): Ghost | null {
+  const { items, active, from, to, text, caret, columns } = open;
+  // What replaces the text after the caret does not continue it.
+  if (to !== caret) return null;
+  const left = engine.rest(items[active], text.slice(from, caret));
+  const before = text.slice(0, caret).split("\n");
+  const column = before[before.length - 1].length;
+  const after = text.slice(caret).split("\n", 1)[0].length;
+  // It never makes the line wrap: the field below would not.
+  if (!left || column + left.length + after > columns) return null;
+  return { line: before.length, column, text: left };
 }
 
 const LIST = "demo-suggestions";
@@ -30,6 +51,18 @@ const LIST = "demo-suggestions";
 const PAGE = 100;
 const WIDTH = 380;
 const HEIGHT = 270;
+
+/** How many characters fit in a line of the copy. */
+function columnsOf(copy: HTMLElement) {
+  const line = copy.children[0];
+  const context = document.createElement("canvas").getContext("2d");
+  if (!line || !context) return 0;
+  const { font, paddingLeft, paddingRight } = getComputedStyle(line);
+  context.font = font;
+  const width =
+    line.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+  return Math.floor(width / context.measureText("0").width);
+}
 
 /** Where a character is on screen, measured on the colored copy. */
 function placeOf(copy: HTMLElement, text: string, offset: number) {
@@ -111,11 +144,19 @@ export function useSuggestions(
       setShown(PAGE);
       setOpen(
         found && items.length
-          ? { items, from: found.from, to: found.to, active: 0, text, caret }
+          ? {
+              items,
+              from: found.from,
+              to: found.to,
+              active: 0,
+              text,
+              caret,
+              columns: copy.current ? columnsOf(copy.current) : 0,
+            }
           : null,
       );
     },
-    [field],
+    [field, copy],
   );
 
   const accept = (item: Suggestion) => {
@@ -137,7 +178,10 @@ export function useSuggestions(
       box.setRangeText(text, open.from, open.to, "end");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    box.setSelectionRange(caret, caret);
+    // After the type of a new block, its name: ready to write another.
+    const name = /^" "nombre"/.test(box.value.slice(caret)) ? caret + 3 : 0;
+    if (item.kind === "type" && name) box.setSelectionRange(name, name + 6);
+    else box.setSelectionRange(caret, caret);
     accepting.current = false;
     setOpen(null);
     if (item.more) suggest();
@@ -178,7 +222,11 @@ export function useSuggestions(
     const pane = scroller.current;
     pane?.addEventListener("scroll", place);
     window.addEventListener("resize", place);
+    // A notice over the editor pushes the line down.
+    const resized = new ResizeObserver(place);
+    if (pane) resized.observe(pane);
     return () => {
+      resized.disconnect();
       pane?.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
     };
@@ -263,6 +311,7 @@ export function useSuggestions(
       if (open && (start !== open.caret || end !== open.caret)) close();
     },
     close,
+    ghost: visible && engine.current ? ghostOf(engine.current, open) : null,
     list:
       visible &&
       createPortal(

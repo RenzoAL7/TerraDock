@@ -91,6 +91,10 @@ export const es: LandingText = {
   architectures: {
     title: "Ocho arquitecturas para empezar",
     intro: "Elige una, mira cómo se conectan sus piezas y abre su código.",
+    lesson: {
+      question: "¿Nunca has escrito Terraform?",
+      link: "Escribe tu primera red en cinco pasos",
+    },
     single: "Una nube",
     multi: "Dos nubes",
     region: "Dibujo de la arquitectura",

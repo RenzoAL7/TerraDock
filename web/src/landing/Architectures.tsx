@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { LESSON } from "../demo/lesson/firstNetwork";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
 import {
   diagrams,
@@ -46,6 +47,10 @@ export function Architectures() {
       <div className="section-heading">
         <h2 id="architectures-title">{text.title}</h2>
         <p>{text.intro}</p>
+        <p className="lesson-link">
+          {text.lesson.question}{" "}
+          <a href={`${paths.demo}#${LESSON.id}`}>{text.lesson.link}</a>
+        </p>
       </div>
       <div className="architectures">
         <div className="architecture-choices">

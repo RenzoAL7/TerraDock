@@ -88,6 +88,10 @@ export const en: LandingText = {
   architectures: {
     title: "Eight architectures to start with",
     intro: "Pick one, see how its pieces connect and open its code.",
+    lesson: {
+      question: "Never written Terraform?",
+      link: "Write your first network in five steps (in Spanish)",
+    },
     single: "One cloud",
     multi: "Two clouds",
     region: "Architecture drawing",

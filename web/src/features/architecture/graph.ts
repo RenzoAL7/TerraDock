@@ -108,9 +108,9 @@ export function buildGraph(
         // the light colors that the SVG/PNG export draws.
         className: active ? "edge-active" : selected ? "edge-faded" : "",
         style: {
-          stroke: active ? "#448ec1" : "#a0b4c7",
+          stroke: active ? "#448ec1" : "#a9b8c6",
           strokeWidth: active ? 2 : 1.2,
-          opacity: selected && !active ? 0.2 : 0.65,
+          opacity: selected && !active ? 0.35 : 1,
         },
         data: { reason: e.label },
         // The selected resource's references go on top. Lines only cross a

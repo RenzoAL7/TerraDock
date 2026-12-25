@@ -601,3 +601,13 @@ export function matching(
     ...items.filter((_, i) => at[i] > 0),
   ].filter(({ insert }) => explicit || insert !== text.slice(from, offset));
 }
+
+/**
+ * What is left to write of a suggestion, to show it faded after the caret:
+ * its first line, and "" when it does not continue what is written.
+ */
+export function rest(item: Suggestion, typed: string): string {
+  const [first, ...more] = item.insert.split("\n");
+  if (!first.toLowerCase().startsWith(typed.toLowerCase())) return "";
+  return first.slice(typed.length) + (more.length ? " … }" : "");
+}

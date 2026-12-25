@@ -254,7 +254,7 @@ test("creating a resource appends it to main.tf, and it can be undone", async ({
   await dialog.getByRole("button", { name: "Crear recurso" }).click();
   const created =
     original +
-    '\nresource "aws_subnet" "db" {\n  vpc_id     = aws_vpc.main.id\n  cidr_block = "10.0.1.0/24"\n}\n';
+    '\nresource "aws_subnet" "db" {\n  vpc_id     = aws_vpc.main.id\n  cidr_block = "10.0.2.0/24"\n}\n';
   await expect(editor).toHaveValue(created);
   await expect(node(page, "aws_subnet.db")).toBeVisible();
   await expect(
@@ -273,6 +273,53 @@ test("creating a resource appends it to main.tf, and it can be undone", async ({
   await page.getByRole("button", { name: "Rehacer", exact: true }).click();
   await expect(editor).toHaveValue(created);
   await expect(node(page, "aws_subnet.db")).toBeVisible();
+});
+
+test("a new resource starts from the selected one, and a subnet is private or public", async ({
+  page,
+}) => {
+  await page.goto("/demo/");
+  await ready(page);
+  const editor = codeOf(page);
+  await editor.fill(
+    [
+      'resource "oci_core_vcn" "red" {\n  cidr_blocks = ["10.5.0.0/16"]\n}\n',
+      'resource "aws_vpc" "one" {\n  cidr_block = "10.0.0.0/16"\n}\n',
+      'resource "aws_vpc" "two" {\n  cidr_block = "10.1.0.0/16"\n}\n',
+      'resource "aws_subnet" "app" {\n  vpc_id     = aws_vpc.two.id\n  cidr_block = "10.1.1.0/24"\n}\n',
+    ].join("\n"),
+  );
+  await view(page, "Arquitectura");
+  const create = page.getByRole("button", { name: "Crear recurso" });
+  const dialog = page.getByRole("dialog", { name: "Crear recurso" });
+  const code = dialog.locator("pre");
+
+  // The VPC of the selected subnet, for what goes in a VPC.
+  await node(page, "aws_subnet.app").locator(".scope-heading").click();
+  await create.click();
+  await dialog.getByRole("button", { name: /^Grupo de seguridad/ }).click();
+  await expect(dialog.getByLabel("VPC (vpc_id)")).toHaveValue("aws_vpc.two.id");
+  // Private is the default; the range is free in that VPC.
+  await dialog.getByRole("button", { name: /^Subred/ }).click();
+  const access = dialog.getByLabel("Acceso", { exact: true });
+  await expect(access).toHaveValue("private");
+  await expect(access).toHaveAccessibleDescription(/no reciben IP pública/);
+  await expect(code).toContainText('"10.1.2.0/24"');
+  await expect(code).not.toContainText("map_public_ip_on_launch");
+  await access.selectOption("Pública");
+  await expect(access).toHaveAccessibleDescription(/internet gateway/);
+  await expect(code).toContainText("map_public_ip_on_launch = true");
+  await page.keyboard.press("Escape");
+
+  // The cloud of the selected resource, although there is another.
+  await node(page, "oci_core_vcn.red").locator(".scope-heading").click();
+  await create.click();
+  await expect(
+    dialog.getByRole("button", { name: "Oracle Cloud (OCI)" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: /^Subred/ }).click();
+  await expect(code).toContainText("prohibit_public_ip_on_vnic = true");
+  await expect(code).toContainText('"10.5.1.0/24"');
 });
 
 test("the diagram and the code follow each other", async ({ page }) => {
@@ -544,5 +591,143 @@ for (const id of ["multicloud-web", "multicloud-database"]) {
     await expect(node(page, "aws_vpc.main")).toBeVisible();
     await expect(node(page, "oci_core_vcn.main")).toBeVisible();
     await expect(page.getByText("Hay errores de HCL.")).toHaveCount(0);
+  });
+}
+
+test("the lesson checks each step while it is written", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Escribe tu primera red en cinco pasos" })
+    .click();
+  await expect(page).toHaveURL(/\/demo\/#primera-red$/);
+  await ready(page);
+  const lesson = page.getByRole("complementary", { name: "Lección" });
+  const next = lesson.getByRole("button", { name: /^(Siguiente|Terminar)$/ });
+  const title = (name: string) =>
+    expect(lesson.getByRole("heading", { level: 2 })).toHaveText(name);
+  await title("Crea la red");
+  await expect(next).toBeDisabled();
+  await expect(lesson.getByRole("button", { name: /^Paso 2/ })).toBeDisabled();
+
+  // Written by hand, with a name of one's own and a mistake.
+  const editor = codeOf(page);
+  const typed = (range: string) =>
+    `resource "aws_vpc" "mi_red" {\n  cidr_block = "${range}"\n}\n`;
+  await editor.fill('resource "aws_vpc" "mi_red" {\n');
+  await expect(lesson.getByRole("status")).toContainText("sin terminar");
+  await editor.fill(typed("10.0.0.0/8"));
+  await expect(lesson.getByRole("status")).toContainText("de /16 a /28");
+  await expect(next).toBeDisabled();
+  await editor.fill(typed("10.0.0.0/16"));
+  await expect(node(page, "aws_vpc.mi_red")).toBeVisible();
+  await next.click();
+
+  // The rest, with the solution: it uses that name.
+  for (const name of [
+    "Haz sitio: una subred",
+    "Abre una puerta a internet",
+    "Indica el camino",
+    "Pon un servidor",
+  ]) {
+    await title(name);
+    await expect(next).toBeDisabled();
+    await lesson.getByText("Ver la solución").click();
+    await lesson.getByRole("button", { name: "Escribirlo por mí" }).click();
+    await expect(next).toBeEnabled();
+    await next.click();
+  }
+  await title("Tu red está completa");
+  await expect(editor).toHaveValue(/vpc_id = aws_vpc\.mi_red\.id/);
+  // All of it is in view, inside the outline of its cloud.
+  await expect(page.getByTestId("cloud-aws")).toBeVisible();
+  await expect(node(page, "aws_instance.web")).toBeInViewport({ ratio: 1 });
+
+  // A finished step can be seen again, and breaking it shows.
+  await editor.fill(
+    (await editor.inputValue()).replace("10.0.1.0", "10.9.1.0"),
+  );
+  await lesson.getByRole("button", { name: /^Paso 2/ }).click();
+  await expect(lesson.getByRole("status")).toContainText(
+    "una parte del rango de la red",
+  );
+  await page.getByRole("button", { name: "Empezar de nuevo" }).click();
+  await title("Crea la red");
+  await expect(editor).toHaveValue(/^# Tu primera red/);
+
+  // Any other example has the explorer in its place.
+  await openExample(page, /^Dos subredes/);
+  await expect(lesson).toHaveCount(0);
+});
+
+test("the rest of the word is shown faded, and Tab writes it", async ({
+  page,
+}) => {
+  await page.goto("/demo/#primera-red");
+  await ready(page);
+  const editor = codeOf(page);
+  const faded = page.locator(".demo-ghost");
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await editor.evaluate((field: HTMLTextAreaElement) =>
+    field.setSelectionRange(field.value.length, field.value.length),
+  );
+  await page.keyboard.type("reso");
+  await expect(faded).toHaveText('urce "" "nombre" { … }');
+  // Under the line, which nothing has moved.
+  const line = (await page.locator(".demo-line.is-current").boundingBox())!;
+  const list = (await page
+    .getByRole("listbox", { name: "Sugerencias" })
+    .boundingBox())!;
+  expect(list.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("aws_vp");
+  await expect(faded).toHaveText("c");
+  await page.keyboard.press("Tab");
+  await expect(faded).toHaveCount(0);
+  // The name is selected: writing replaces it.
+  await page.keyboard.type("main");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.type("cid");
+  await expect(faded).toHaveText("r_block =");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type('"10.0.0.0/16"');
+  await expect(editor).toHaveValue(
+    /\nresource "aws_vpc" "main" \{\n {2}cidr_block = "10\.0\.0\.0\/16"\n\}$/,
+  );
+  await expect(
+    page
+      .getByRole("complementary", { name: "Lección" })
+      .getByRole("button", { name: "Siguiente" }),
+  ).toBeEnabled();
+  // Where it does not fit, only the list: the line must not wrap.
+  await page.setViewportSize({ width: 260, height: 800 });
+  await editor.fill("# x\n");
+  await editor.evaluate((field: HTMLTextAreaElement) =>
+    field.setSelectionRange(field.value.length, field.value.length),
+  );
+  await page.keyboard.type("reso");
+  await expect(page.getByRole("option", { name: "resource" })).toBeVisible();
+  await expect(faded).toHaveCount(0);
+});
+
+for (const width of [320, 768]) {
+  test(`the lesson fits ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/demo/#primera-red");
+    await ready(page);
+    const lesson = page.getByRole("complementary", { name: "Lección" });
+    await lesson.getByRole("button", { name: "Escribirlo por mí" }).click();
+    await expect(
+      lesson.getByRole("button", { name: "Siguiente" }),
+    ).toBeInViewport();
+    await expect(codeOf(page)).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBe(0);
+    await page.getByRole("button", { name: "Ocultar lección" }).click();
+    await expect(lesson).toHaveCount(0);
   });
 }

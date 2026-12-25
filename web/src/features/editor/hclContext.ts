@@ -23,6 +23,8 @@ type Frame = {
   kind: "body" | "object" | "list" | "group" | "string" | "template";
   /** Start of the statement being read inside this frame. */
   start: number;
+  /** Where the frame itself starts: `start` moves on with each statement. */
+  opened: number;
   path: string;
   /** Block that a `dynamic` one repeats: its `content` is that block. */
   repeats?: string;
@@ -46,7 +48,13 @@ function blockFrame(parent: Frame, statement: string, start: number) {
       path = `${name}.${labels[0] ?? ""}`;
   } else if (parent.repeats && name === "content") path = parent.repeats;
   else if (name === "dynamic") repeats = `${parent.path}.${labels[0] ?? ""}`;
-  return { kind: "body", start, path, repeats } satisfies Frame;
+  return {
+    kind: "body",
+    start,
+    opened: start,
+    path,
+    repeats,
+  } satisfies Frame;
 }
 
 /** Undefined inside a comment or a heredoc, where nothing is suggested. */
@@ -54,10 +62,10 @@ export function contextAt(
   text: string,
   offset: number,
 ): HclContext | undefined {
-  const frames: Frame[] = [{ kind: "body", start: 0, path: "" }];
+  const frames: Frame[] = [{ kind: "body", start: 0, opened: 0, path: "" }];
   const top = () => frames[frames.length - 1];
   const push = (kind: Frame["kind"], start: number) =>
-    frames.push({ kind, start, path: top().path });
+    frames.push({ kind, start, opened: start, path: top().path });
   const close = (...kinds: Frame["kind"][]) => {
     if (frames.length > 1 && kinds.includes(top().kind)) frames.pop();
   };
@@ -162,6 +170,6 @@ export function contextAt(
     inList: container.kind === "list",
     string,
     statement: text.slice(holder.start, end),
-    body: body.start,
+    body: body.opened,
   };
 }

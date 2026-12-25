@@ -4,10 +4,13 @@ import {
   absoluteBoxes,
   GAP,
   laneOf,
+  simplify,
   type Box,
   type Point,
   type Rect,
 } from "./geometry";
+import { cloudFrames, tagOf } from "./clouds";
+import { BRIDGE, separate, type Line } from "./tracks";
 
 /**
  * Lines run through the middle of the gaps between nodes. They may pass
@@ -24,6 +27,8 @@ const ACROSS = 0.6;
 /** A line over its own container would seem to start inside it. */
 const OVER_OWN = 3;
 const RADIUS = 6;
+/** Half the width and the height of the arrow at the end of a line. */
+const ARROW: Point = { x: 3.5, y: 5 };
 
 interface Port {
   /** On the border of the node. */
@@ -177,6 +182,10 @@ function search(
     (ys.indexOf(p.y) * columns + xs.indexOf(p.x)) * 2 + (vertical ? 1 : 0);
   const start = id(a.out, a.vertical);
   const goal = id(b.out, b.vertical);
+  const direction = (from: Point, to: Point) =>
+    Math.sign(to.x - from.x) || Math.sign(to.y - from.y);
+  const out = direction(a.edge, a.out),
+    into = direction(b.out, b.edge);
   const count = columns * ys.length * 2;
   const cost = new Float64Array(count).fill(Infinity);
   const from = new Int32Array(count).fill(-1);
@@ -208,6 +217,9 @@ function search(
       ? Math.floor((state >> 1) / columns)
       : (state >> 1) % columns;
     for (const side of [1, -1]) {
+      // Not back over the node it leaves, nor into the other from inside.
+      if (state === start && side === -out) continue;
+      if (state + step * side === goal && side === -into) continue;
       if (at + side < 0 || at + side >= (vertical ? ys : xs).length) continue;
       const next = state + step * side;
       const there = point(next);
@@ -220,25 +232,6 @@ function search(
     }
   }
   return null;
-}
-
-/** Drops repeated points and the ones in the middle of a straight run. */
-export function simplify(points: Point[]): Point[] {
-  const out: Point[] = [];
-  for (const p of points) {
-    const last = out.at(-1),
-      before = out.at(-2);
-    if (last && last.x === p.x && last.y === p.y) continue;
-    if (
-      last &&
-      before &&
-      ((before.x === last.x && last.x === p.x) ||
-        (before.y === last.y && last.y === p.y))
-    )
-      out.pop();
-    out.push(p);
-  }
-  return out;
 }
 
 /** How a line was found, to know when it has to be looked for again. */
@@ -264,8 +257,12 @@ const boxKey = ({ node, x, y, width, height }: Box) =>
     node.data.resource.label || node.data.resource.name,
   ].join();
 
+const same = (a: Point[], b: Point[]) =>
+  a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
+
 /**
- * The corners of every reference, from node to node, around the cards.
+ * The corners of every reference, from node to node, around the cards and
+ * without running over the lines of other nodes (see tracks.ts).
  * Each line starts by looking only at its two ends, and takes into account a
  * card or heading once it runs into it, so the cost depends on what is in the
  * way and not on the size of the diagram. A line that is boxed in (cards
@@ -277,6 +274,7 @@ const boxKey = ({ node, x, y, width, height }: Box) =>
  */
 export function createRouter() {
   let found = new Map<string, Found>();
+  let drawn = new Map<string, Point[]>();
   let boxKeys = new Map<string, string>();
   return function route(
     nodes: ResourceNode[],
@@ -306,7 +304,7 @@ export function createRouter() {
       return list;
     };
     const next = new Map<string, Found>();
-    const routes = new Map<string, Point[]>();
+    const lines: Line[] = [];
     for (const edge of edges) {
       const source = byId.get(edge.source),
         target = byId.get(edge.target);
@@ -350,7 +348,7 @@ export function createRouter() {
         )
       ) {
         next.set(edge.id, before);
-        routes.set(edge.id, before.points);
+        lines.push({ ...edge, points: before.points });
         continue;
       }
       const a = sourcePort(source),
@@ -404,8 +402,21 @@ export function createRouter() {
         ]),
         tried,
       });
-      routes.set(edge.id, points);
+      lines.push({ ...edge, points });
     }
+    const frames = cloudFrames(nodes, boxes);
+    const routes = separate(lines, {
+      cards,
+      scopes,
+      frames,
+      tags: frames.map(tagOf),
+      texts: [...headings.values()].flatMap(({ texts }) => texts),
+    });
+    for (const [id, points] of routes) {
+      const before = drawn.get(id);
+      if (before && same(before, points)) routes.set(id, before);
+    }
+    drawn = routes;
     found = next;
     boxKeys = keys;
     return routes;
@@ -419,19 +430,65 @@ export const routeEdges = (
 
 const n = (value: number) => String(Math.round(value * 10) / 10);
 
-/** SVG path through the points, with rounded corners. */
-export function routePath(points: Point[]): string {
+/**
+ * SVG path through the points, with rounded corners, an arrow at the end and
+ * a bridge at each point of `over`, where it goes over another line.
+ */
+export function routePath(points: Point[], over: Point[] = []): string {
   if (points.length < 2) return "";
   let d = `M${n(points[0].x)} ${n(points[0].y)}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const [before, corner, after] = [points[i - 1], points[i], points[i + 1]];
-    const toward = (p: Point) => {
-      const length = Math.hypot(p.x - corner.x, p.y - corner.y);
-      const r = Math.min(RADIUS, length / 2) / (length || 1);
-      return `${n(corner.x + (p.x - corner.x) * r)} ${n(corner.y + (p.y - corner.y) * r)}`;
-    };
-    d += `L${toward(before)}Q${n(corner.x)} ${n(corner.y)} ${toward(after)}`;
+  /** Space a corner may take from the stretch that ends at it. */
+  let free = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    const way = Math.sign(b.x - a.x);
+    const jumps = way
+      ? over
+          .filter(
+            (p) =>
+              p.y === a.y &&
+              inside(a, b, grow({ ...p, width: 0, height: 0 }, BRIDGE)) ===
+                BRIDGE * 2,
+          )
+          .map((p) => p.x)
+          .sort((p, q) => (p - q) * way)
+      : [];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (i > 1) {
+      // The corner at `a`, that the stretch before it left open.
+      const before = points[i - 2];
+      const r = Math.min(
+        RADIUS,
+        free,
+        jumps.length ? Math.abs(jumps[0] - a.x) - BRIDGE : length / 2,
+      );
+      const from = toward(a, before, r),
+        to = toward(a, b, r);
+      d += `L${n(from.x)} ${n(from.y)}Q${n(a.x)} ${n(a.y)} ${n(to.x)} ${n(to.y)}`;
+    }
+    for (let j = 0; j < jumps.length; j++) {
+      // Bridges that would touch are one, over all those lines.
+      const first = jumps[j];
+      while (Math.abs(jumps[j + 1] - jumps[j]) < BRIDGE * 2) j++;
+      const turn = `A${BRIDGE} ${BRIDGE} 0 0 ${way > 0 ? 1 : 0}`;
+      d += `L${n(first - BRIDGE * way)} ${n(a.y)}${turn} ${n(first)} ${n(a.y - BRIDGE)}`;
+      if (jumps[j] !== first) d += `L${n(jumps[j])} ${n(a.y - BRIDGE)}`;
+      d += `${turn} ${n(jumps[j] + BRIDGE * way)} ${n(a.y)}`;
+    }
+    free = jumps.length ? Math.abs(b.x - jumps.at(-1)!) - BRIDGE : length / 2;
   }
-  const last = points.at(-1)!;
-  return `${d}L${n(last.x)} ${n(last.y)}`;
+  const end = points.at(-1)!,
+    before = points.at(-2)!;
+  d += `L${n(end.x)} ${n(end.y)}`;
+  const back = toward(end, before, ARROW.y);
+  const side = end.x === before.x ? { x: ARROW.x, y: 0 } : { x: 0, y: ARROW.x };
+  return `${d}M${n(back.x - side.x)} ${n(back.y - side.y)}L${n(end.x)} ${n(end.y)}L${n(back.x + side.x)} ${n(back.y + side.y)}`;
+}
+
+/** The point at `distance` from `a` on the way to `b`. */
+function toward(a: Point, b: Point, distance: number): Point {
+  return {
+    x: a.x + Math.sign(b.x - a.x) * distance,
+    y: a.y + Math.sign(b.y - a.y) * distance,
+  };
 }

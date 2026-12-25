@@ -64,6 +64,8 @@ export interface LandingText {
   architectures: {
     title: string;
     intro: string;
+    /** For whoever has never written Terraform: the lesson of the demo. */
+    lesson: { question: string; link: string };
     single: string;
     multi: string;
     region: string;

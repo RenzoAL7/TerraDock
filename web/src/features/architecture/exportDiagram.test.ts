@@ -4,6 +4,7 @@ import type { Property, Resource, ResourceEdge } from "../../lib/types";
 import { buildGraph } from "./graph";
 import { diagramToSvg, type ExportCaption } from "./exportDiagram";
 import { escapeXml, iconFor, iconNodes } from "./diagramIcons";
+import { cloudFrames } from "./layout/clouds";
 import { MAX_PIXELS, pngScale } from "./rasterize";
 
 const blocks: Record<string, Resource["block"]> = {
@@ -211,14 +212,18 @@ describe("diagramToSvg", () => {
     );
     const { svg, width, height } = diagramToSvg({ ...graph, caption });
     const [x, y, w, h] = viewBox(svg);
-    const left = Math.min(...graph.nodes.map((n) => n.position.x));
-    const top = Math.min(...graph.nodes.map((n) => n.position.y));
-    const right = Math.max(
-      ...graph.nodes.map((n) => n.position.x + Number(n.style!.width)),
-    );
-    const bottom = Math.max(
-      ...graph.nodes.map((n) => n.position.y + Number(n.style!.height)),
-    );
+    // The outline of the cloud holds every node.
+    const [cloud] = cloudFrames(graph.nodes);
+    const left = cloud.x;
+    const top = cloud.y;
+    const right = cloud.x + cloud.width;
+    const bottom = cloud.y + cloud.height;
+    for (const { position, style } of graph.nodes) {
+      expect(position.x).toBeGreaterThan(left);
+      expect(position.y).toBeGreaterThan(top);
+      expect(position.x + Number(style!.width)).toBeLessThan(right);
+      expect(position.y + Number(style!.height)).toBeLessThan(bottom);
+    }
     expect(x).toBe(left - 40);
     expect(x + w).toBeGreaterThanOrEqual(right + 40);
     // The band sits above the diagram, inside the frame.

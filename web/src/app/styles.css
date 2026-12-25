@@ -55,6 +55,10 @@
   --replace-soft: #d9a9d01c;
   --grid: #2a2e36;
   --edge: #6b7483;
+  --cloud-aws: #5b6b80;
+  --cloud-azure: #2f7fd1;
+  --cloud-google: #3f78d8;
+  --cloud-oci: #c4553f;
   --scope: #ffffff05;
   --scope-line: #4a515d;
   --subnet: #6ea3d80d;
@@ -104,6 +108,10 @@
   --replace-soft: #84386f14;
   --grid: #d5d9e0;
   --edge: #8f97a5;
+  --cloud-aws: #232f3e;
+  --cloud-azure: #0f6cbd;
+  --cloud-google: #1a73e8;
+  --cloud-oci: #c74634;
   --scope: #16191f05;
   --scope-line: #b4bbc7;
   --subnet: #2b629c0a;
@@ -697,11 +705,17 @@ pre {
   display: block;
   pointer-events: none;
 }
-/* Oracle draws its icons in dark ink and allows no other: a light tile. */
+/* Oracle only publishes its icons in dark ink. In the dark theme, the same
+   drawing with light and dark swapped and its two hues kept, like diagram
+   tools do; its white, now black, takes the color of what is behind. */
 :root:not([data-theme="light"]) .oci-icon {
-  padding: 2px;
-  border-radius: 5px;
-  background: #fcfbfa;
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: lighten;
+}
+/* A container is see-through: there is nothing behind its icon to blend with. */
+:root:not([data-theme="light"]) .scope-icon:has(.oci-icon) {
+  background: color-mix(in srgb, var(--text) 6%, var(--bg));
+  border-radius: 4px;
 }
 .resource-icon:has(.service-icon),
 .large-resource-icon:has(.service-icon) {
@@ -759,6 +773,43 @@ pre {
   white-space: nowrap;
   font: var(--t-xs) / 17px var(--mono);
   color: var(--muted);
+}
+/* Behind everything: it only says where things are. */
+.cloud-frame {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--cloud) 3%, transparent);
+  border: 1.5px solid var(--cloud);
+  border-radius: 14px;
+}
+.cloud-aws {
+  --cloud: var(--cloud-aws);
+}
+.cloud-azure {
+  --cloud: var(--cloud-azure);
+}
+.cloud-google {
+  --cloud: var(--cloud-google);
+}
+.cloud-oci {
+  --cloud: var(--cloud-oci);
+}
+.cloud-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  font: 11px / 24px var(--mono);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.cloud-name strong {
+  padding: 0 11px;
+  font: 700 12px / 24px var(--sans);
+  color: #ffffff;
+  background: var(--cloud);
+  border-radius: 11px 0 9px;
 }
 .scope-node {
   width: 100%;
@@ -832,9 +883,10 @@ pre {
 }
 /* graph.ts sets inline colors for the export; the canvas uses the theme. */
 .react-flow__edge-path {
-  stroke: var(--edge) !important;
+  /* Solid: where two lines of a source run together, both look like one. */
+  stroke: color-mix(in srgb, var(--edge) 72%, var(--bg)) !important;
   stroke-width: 1.4 !important;
-  opacity: 0.55 !important;
+  opacity: 1 !important;
 }
 .edge-active .react-flow__edge-path {
   stroke: var(--accent) !important;
@@ -842,7 +894,7 @@ pre {
   opacity: 1 !important;
 }
 .edge-faded .react-flow__edge-path {
-  opacity: 0.3 !important;
+  stroke: color-mix(in srgb, var(--edge) 32%, var(--bg)) !important;
 }
 .line-stretches path {
   fill: none;
@@ -2319,6 +2371,11 @@ pre {
 }
 .create-field .field-error {
   color: var(--danger-text);
+}
+.create-field .field-hint {
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--dim);
 }
 .create-note {
   margin: 14px 24px 0;
