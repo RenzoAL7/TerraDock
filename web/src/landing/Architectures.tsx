@@ -38,7 +38,7 @@ export function Architectures() {
   );
   return (
     <section
-      className="architectures-section page-width"
+      className="page-section page-width"
       id={sections.architectures}
       aria-labelledby="architectures-title"
       tabIndex={-1}
@@ -55,7 +55,6 @@ export function Architectures() {
           </div>
           <div>
             <h3 id="multicloud">{text.multi}</h3>
-            <p>{text.multiNote}</p>
             {choices(multicloud, "multicloud")}
           </div>
         </div>
@@ -69,7 +68,7 @@ export function Architectures() {
             <span>{cloudsOf(current)}</span>
           </div>
           <div
-            className="diagram-scroll"
+            className="diagram-scroll canvas"
             role="region"
             aria-label={text.region}
             tabIndex={0}
@@ -91,7 +90,10 @@ export function Architectures() {
                 <dd>{mind}</dd>
               </div>
             </dl>
-            <a className="text-link" href={`${paths.demo}#${current}`}>
+            <a
+              className="button button-secondary"
+              href={`${paths.demo}#${current}`}
+            >
               {text.open} <ArrowRight size={16} aria-hidden="true" />
             </a>
           </div>

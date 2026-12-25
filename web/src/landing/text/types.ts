@@ -14,13 +14,7 @@ export interface LandingText {
   other: { language: Language; label: string; href: string };
   /** The id of each section, which readers see in the address. */
   sections: Record<
-    | "home"
-    | "content"
-    | "example"
-    | "how"
-    | "architectures"
-    | "download"
-    | "features",
+    "home" | "content" | "features" | "architectures" | "download",
     string
   >;
   skip: string;
@@ -28,42 +22,50 @@ export interface LandingText {
   header: Record<
     | "brand"
     | "navigation"
-    | "download"
-    | "how"
-    | "architectures"
     | "features"
-    | "documentation"
-    | "source"
-    | "license",
-    string
-  >;
-  hero: Record<
-    | "title"
-    | "description"
-    | "demo"
+    | "architectures"
     | "download"
-    | "note"
-    | "scrollHint"
-    | "works",
+    | "documentation",
     string
   >;
-  example: Record<
-    | "badge"
-    | "region"
-    | "code"
-    | "architecture"
-    | "architectureAlt"
-    | "caption"
-    | "open",
+  hero: {
+    title: string;
+    description: string;
+    demo: string;
+    download: string;
+    note: string;
+  };
+  /** The project under the title, half code and half diagram. */
+  curtain: Record<
+    "region" | "clouds" | "code" | "diagram" | "handle",
     string
-  >;
-  how: { title: string; intro: string; steps: Item[] };
+  > & {
+    /** Where the curtain is, for who cannot see it. */
+    position: (code: number) => string;
+  };
+  features: {
+    title: string;
+    edit: Item & { sample: string };
+    suggest: Item & { sample: string };
+    explain: Item & { sample: string };
+    emulator: Omit<Item, "text"> & {
+      text: (links: { floci: ReactNode; emulator: ReactNode }) => ReactNode;
+      sample: string;
+    };
+    practices: Item & {
+      todo: string;
+      done: string;
+      /** From the Analysis tab: what to improve, and what is already right. */
+      todos: { text: string; area: string }[];
+      dones: string[];
+    };
+    create: Item;
+  };
   architectures: {
     title: string;
     intro: string;
     single: string;
     multi: string;
-    multiNote: string;
     region: string;
     scrollHint: string;
     use: string;
@@ -72,13 +74,6 @@ export interface LandingText {
     note: string;
     groups: Record<GroupLabel, string>;
     items: Record<ArchitectureId, ArchitectureText>;
-  };
-  deploy: {
-    title: string;
-    intro: string;
-    detail: (links: { floci: ReactNode; emulator: ReactNode }) => ReactNode;
-    log: string;
-    caption: string;
   };
   download: {
     title: string;
@@ -90,27 +85,21 @@ export interface LandingText {
     afterTitle: string;
     after: ReactNode[];
     firstRun: ReactNode;
-    needsTitle: string;
-    needs: {
-      demo: { what: string; need: string; link: string };
-      edit: { what: string; need: string };
-      deploy: { what: string; need: string; link: string };
-    };
+    sample: string;
     all: string;
   };
-  features: {
-    title: string;
-    currentTitle: string;
-    current: Item[];
-    limits: string;
-    plannedTitle: string;
-    planned: Item[];
-    plannedNote: string;
-    roadmap: string;
-  };
-  closing: Record<"title" | "text" | "demo" | "source", string>;
   footer: Record<
-    "visits" | "links" | "awsIcons" | "ociIcons" | "systemLogos" | "fonts",
+    | "visits"
+    | "project"
+    | "limits"
+    | "roadmap"
+    | "licenses"
+    | "awsIcons"
+    | "azureIcons"
+    | "googleIcons"
+    | "ociIcons"
+    | "systemLogos"
+    | "fonts",
     string
   >;
 }

@@ -11,6 +11,8 @@ export const PERSON = { width: 124, height: 56 };
 export const singleCloud = [
   "web-app",
   "serverless-api",
+  "azure-web",
+  "google-api",
   "oci-network",
 ] as const;
 export const multicloud = [
@@ -22,7 +24,7 @@ export type ArchitectureId =
   (typeof singleCloud)[number] | (typeof multicloud)[number];
 
 export type GroupLabel =
-  "vpc" | "vcn" | "public" | "private" | "publics" | "privates";
+  "vpc" | "vnet" | "vcn" | "public" | "private" | "publics" | "privates";
 
 export type Group = {
   x: number;
@@ -30,10 +32,10 @@ export type Group = {
   width: number;
   height: number;
 } & (
-  | { kind: "cloud"; name: "AWS" | "Oracle Cloud" }
+  | { kind: "cloud"; name: "AWS" | "Azure" | "Google Cloud" | "Oracle Cloud" }
   | { kind: "network" | "subnet"; label: GroupLabel; icon: string }
 );
-/** `icon` is a file of assets/aws or assets/oci; a person has none. */
+/** `icon` is a file of assets/aws, azure, google or oci; a person has none. */
 export type Piece = {
   id: string;
   x: number;
@@ -63,6 +65,7 @@ const PUBLIC = "Public-subnet_32";
 const PRIVATE = "Private-subnet_32";
 /** Oracle has one icon for every subnet. */
 const OCI_SUBNET = "OCI_Route-Table-and-Security-List";
+const AZURE_SUBNET = "02742-icon-service-Subnet";
 const EC2 = { icon: "Arch_Amazon-EC2_64", service: "Amazon EC2" };
 const ELB = { icon: "Arch_Elastic-Load-Balancing_64", service: "AWS ELB" };
 const LAMBDA = { icon: "Arch_AWS-Lambda_64", service: "AWS Lambda" };
@@ -150,6 +153,118 @@ export const diagrams: Record<ArchitectureId, Diagram> = {
       { from: "users", to: "api" },
       { from: "api", to: "function" },
       { from: "function", to: "table" },
+    ],
+  },
+  "azure-web": {
+    height: 216,
+    groups: [
+      { kind: "cloud", name: "Azure", x: 152, y: 0, width: 708, height: 216 },
+      {
+        kind: "network",
+        label: "vnet",
+        icon: "10061-icon-service-Virtual-Networks",
+        x: 364,
+        y: 38,
+        width: 480,
+        height: 162,
+      },
+      {
+        kind: "subnet",
+        label: "public",
+        icon: AZURE_SUBNET,
+        x: 380,
+        y: 76,
+        width: 200,
+        height: 108,
+      },
+      {
+        kind: "subnet",
+        label: "private",
+        icon: AZURE_SUBNET,
+        x: 628,
+        y: 76,
+        width: 200,
+        height: 108,
+      },
+    ],
+    pieces: [
+      { id: "users", x: 0, y: 112 },
+      {
+        id: "address",
+        x: 168,
+        y: 112,
+        icon: "10069-icon-service-Public-IP-Addresses",
+        service: "Public IP",
+      },
+      {
+        id: "server",
+        x: 396,
+        y: 112,
+        icon: "10021-icon-service-Virtual-Machine",
+        service: "Virtual Machine",
+      },
+      {
+        id: "database",
+        x: 644,
+        y: 112,
+        icon: "10131-icon-service-Azure-Database-PostgreSQL-Server",
+        service: "PostgreSQL",
+      },
+    ],
+    links: [
+      { from: "users", to: "address" },
+      { from: "address", to: "server" },
+      { from: "server", to: "database" },
+    ],
+  },
+  "google-api": {
+    height: 264,
+    groups: [
+      {
+        kind: "cloud",
+        name: "Google Cloud",
+        x: 172,
+        y: 0,
+        width: 688,
+        height: 264,
+      },
+    ],
+    pieces: [
+      { id: "users", x: 0, y: 112 },
+      {
+        id: "api",
+        x: 260,
+        y: 112,
+        icon: "CloudRun-512-color-rgb",
+        service: "Cloud Run",
+      },
+      {
+        id: "database",
+        x: 600,
+        y: 40,
+        icon: "CloudSQL-512-color",
+        service: "Cloud SQL",
+      },
+      {
+        id: "images",
+        x: 600,
+        y: 112,
+        icon: "Cloud_Storage-512-color",
+        service: "Cloud Storage",
+      },
+      {
+        id: "secret",
+        x: 600,
+        y: 184,
+        icon: "secret_manager",
+        service: "Secret Manager",
+      },
+    ],
+    links: [
+      { from: "users", to: "api" },
+      { from: "api", to: "database" },
+      { from: "api", to: "images" },
+      { from: "api", to: "secret" },
     ],
   },
   "oci-network": {

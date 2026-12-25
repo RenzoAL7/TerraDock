@@ -67,16 +67,11 @@ function detectPlatform(): Platform["id"] | null {
 }
 
 export function Download() {
-  const { sections, paths, download: text } = useText();
+  const { sections, download: text } = useText();
   const [current] = useState(detectPlatform);
-  const needs = [
-    { ...text.needs.demo, href: paths.demo },
-    { ...text.needs.edit, link: "", href: "" },
-    { ...text.needs.deploy, href: "https://floci.io" },
-  ];
   return (
     <section
-      className="download-section page-width"
+      className="page-section page-width"
       id={sections.download}
       aria-labelledby="download-title"
       tabIndex={-1}
@@ -122,36 +117,27 @@ export function Download() {
       </div>
 
       <div className="after-download">
-        <h3>{text.afterTitle}</h3>
-        <ol>
-          {text.after.map((step, index) => (
-            <li key={index}>{step}</li>
-          ))}
-        </ol>
-        <p className="first-run">{text.firstRun}</p>
+        <div>
+          <h3>{text.afterTitle}</h3>
+          <ol>
+            {text.after.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+          <p className="first-run">{text.firstRun}</p>
+        </div>
+        <div className="mini terminal" role="img" aria-label={text.sample}>
+          <p className="terminal-command">cd proyectos</p>
+          <p className="terminal-command">~/Downloads/terradock</p>
+          <p>
+            Abre <span className="terminal-ok">http://127.0.0.1:7331</span> en
+            el navegador. Pulsa Ctrl+C para detenerlo.
+          </p>
+        </div>
       </div>
-
-      <div className="needs">
-        <h3>{text.needsTitle}</h3>
-        <dl>
-          {needs.map(({ what, need, link, href }) => (
-            <div key={what}>
-              <dt>{what}</dt>
-              <dd>
-                {need}{" "}
-                {link && (
-                  <a className="text-link" href={href}>
-                    {link} <ArrowUpRight size={14} aria-hidden="true" />
-                  </a>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <a className="text-link" href={latest}>
-          {text.all} <ArrowUpRight size={14} aria-hidden="true" />
-        </a>
-      </div>
+      <a className="text-link" href={latest}>
+        {text.all} <ArrowUpRight size={16} aria-hidden="true" />
+      </a>
     </section>
   );
 }

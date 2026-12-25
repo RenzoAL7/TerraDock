@@ -7,80 +7,98 @@ export const en: LandingText = {
   sections: {
     home: "home",
     content: "content",
-    example: "example",
-    how: "how-it-works",
+    features: "features",
     architectures: "architectures",
     download: "download",
-    features: "features",
   },
   skip: "Skip to content",
   theme: { light: "Use light theme", dark: "Use dark theme" },
   header: {
     brand: "TerraDock, home",
     navigation: "Main navigation",
-    download: "Download",
-    how: "How it works",
-    architectures: "Architectures",
     features: "Features",
+    architectures: "Architectures",
+    download: "Download",
     documentation: "Documentation",
-    source: "Open source",
-    license: "MIT License",
   },
   hero: {
-    title: "Understand your Terraform code",
+    title: "Your Terraform is already a diagram",
     description:
-      "Write the code and see the architecture it describes right away. For people starting out with Terraform and the cloud.",
-    demo: "Try the demo",
+      "TerraDock draws it as you type. And when you change something in the diagram, it rewrites the code.",
+    demo: "Open the demo",
     download: "Download",
-    note: "The demo runs in your browser, with no account or credentials. The demo, the app and the documentation are in Spanish for now.",
-    scrollHint: "Swipe the sample to see the diagram",
-    works: "Works with",
+    note: "Free and open source. The app, the demo and the docs are in Spanish for now.",
   },
-  example: {
-    badge: "Static example",
-    region: "Editor sample: code on the left and architecture on the right",
-    code: "Illustrative Terraform snippet: VPC, subnet and EC2 instance",
-    architecture: "Architecture",
-    architectureAlt:
-      "Example architecture: the VPC main contains the subnet app, which contains the EC2 instance api of type t3.micro. These are declared resources, not a verified deployment.",
-    caption: "It does not edit files or represent deployed infrastructure.",
-    open: "Open the interactive demo",
+  curtain: {
+    region: "A project as code and as a diagram",
+    clouds: "Cloud of the example",
+    code: "Code",
+    diagram: "Diagram",
+    handle: "Go from code to diagram",
+    position: (code) => `${code}% code, ${100 - code}% diagram`,
   },
-  how: {
-    title: "How it works",
-    intro:
-      "Terraform is hard to read when you can’t see what it creates. TerraDock puts the code and its architecture side by side.",
-    steps: [
-      {
-        title: "Open an example or your folder",
-        text: "TerraDock comes with example projects to get you started. It also opens any folder with .tf files.",
-      },
-      {
-        title: "See what the code describes",
-        text: "Each resource appears in the diagram, inside its network and linked to the ones it uses. Click one to see its block of code.",
-      },
-      {
-        title: "Change it and watch",
-        text: "Edit the code or the properties. The diagram updates as you type, in both directions.",
-      },
-    ],
+  features: {
+    title: "What you can do",
+    edit: {
+      title: "Change a property and the code is rewritten",
+      text: "The other way round too: what you type, here or in another editor, reaches the diagram right away.",
+      sample:
+        "Example: choose another instance_type in the properties and that line of the code changes",
+    },
+    suggest: {
+      title: "Suggestions as you type",
+      text: "Resources, arguments and values. Instance sizes come with their CPU and memory.",
+      sample: "Example: typing t3. lists the sizes of that family",
+    },
+    explain: {
+      title: "Every block, in plain words",
+      text: "What it is, what each property is for and which ones you can edit.",
+      sample:
+        "A part of the network (VPC) with its own addresses. Each subnet is in a single AWS zone; spreading resources across several protects them if one fails.",
+    },
+    emulator: {
+      title: "Plan, apply and destroy without a cloud account",
+      text: ({ floci, emulator }) => (
+        <>
+          Practice against AWS, Azure, Google Cloud and Oracle Cloud simulated
+          on your computer with {floci}, or against AWS with {emulator}{" "}
+          (experimental). You need Docker. Except with AWS, Terraform runs
+          without internet access.
+        </>
+      ),
+      sample:
+        "Example: a plan with 15 resources to create and its completed apply",
+    },
+    practices: {
+      title: "Twelve checks for your AWS code",
+      text: "Security, reliability and order. Each warning says why it matters and how to fix it.",
+      todo: "To improve",
+      done: "Already right",
+      todos: [
+        { text: "Close SSH to the internet", area: "Security" },
+        { text: "Spread the subnets over two zones", area: "Reliability" },
+      ],
+      dones: ["The database is encrypted", "No bucket is open to the public"],
+    },
+    create: {
+      title: "Create resources in four clouds",
+      text: "Pick a type and TerraDock writes the block with what it requires.",
+    },
   },
   architectures: {
-    title: "What some architectures look like",
-    intro:
-      "An architecture is the pieces of a system and how they connect. Pick one to see it drawn, then open its code in the demo.",
-    single: "In a single cloud",
-    multi: "Multicloud",
-    multiNote:
-      "One system spread across two or more clouds. Terraform describes all of it in the same code.",
+    title: "Eight architectures to start with",
+    intro: "Pick one, see how its pieces connect and open its code.",
+    single: "One cloud",
+    multi: "Two clouds",
     region: "Architecture drawing",
     scrollHint: "Swipe the drawing to see all of it",
     use: "When to use it",
     mind: "Keep in mind",
     open: "Open in the demo",
-    note: "The drawings show the main pieces; the demo has all the code. TerraDock draws AWS and Oracle Cloud with their official icons, and resources from other clouds with a general one.",
+    note: "The drawing shows the main pieces; the demo, the complete code.",
     groups: {
       vpc: "Private network (VPC)",
+      vnet: "Private network (VNet)",
       vcn: "Private network (VCN)",
       public: "Public subnet",
       private: "Private subnet",
@@ -113,6 +131,33 @@ export const en: LandingText = {
           api: "Entry point",
           function: "Function",
           table: "Data table",
+        },
+      },
+      "azure-web": {
+        name: "Website on Azure",
+        summary:
+          "Visitors come in through a public address to the web server, which only accepts HTTPS. The database is in another subnet, out of reach from the internet.",
+        use: "A small website that keeps its own data.",
+        mind: "With a single server, if it fails, the website stops responding.",
+        nodes: {
+          users: "Visitors",
+          address: "IP address",
+          server: "Web server",
+          database: "Database",
+        },
+      },
+      "google-api": {
+        name: "API on Google Cloud",
+        summary:
+          "The API is a container that Google starts when requests come in. Data goes to PostgreSQL, images to a bucket and the password to a safe place, out of the code.",
+        use: "Taking to the cloud an application you already have in a container.",
+        mind: "The API can go down to zero, but you always pay for the database.",
+        nodes: {
+          users: "Application",
+          api: "API",
+          database: "Database",
+          images: "Images",
+          secret: "Password",
         },
       },
       "oci-network": {
@@ -173,24 +218,10 @@ export const en: LandingText = {
       },
     },
   },
-  deploy: {
-    title: "Practice plan, apply and destroy without AWS",
-    intro:
-      "Go through the whole Terraform cycle on a simulated AWS on your computer. No account, no card and no bill.",
-    detail: ({ floci, emulator }) => (
-      <>
-        Choose {floci}, which is open source, or {emulator}, the official one
-        from AWS (experimental). TerraDock works on a private copy of your files
-        and discards your real credentials. You need Docker.
-      </>
-    ),
-    log: "Example output: a plan with 15 resources to create and its completed apply",
-    caption: "Example output from the Emulator tab.",
-  },
   download: {
-    title: "Download a single file",
+    title: "Download TerraDock",
     intro:
-      "TerraDock runs on your computer and opens in your browser. There is nothing else to install.",
+      "It is a single file, with no installer. It opens in your browser and your code never leaves your computer.",
     current: "Your system",
     link: (system) => `Download for ${system}`,
     platforms: {
@@ -209,109 +240,37 @@ export const en: LandingText = {
     },
     afterTitle: "After downloading",
     after: [
+      <>Unpack the file.</>,
       <>
-        <strong>Unpack the file.</strong> Inside is the program{" "}
-        <code>terradock</code> (<code>terradock.exe</code> on Windows).
+        In a terminal, go to your projects folder and run <code>terradock</code>
+        . It can only open what is inside that folder.
       </>,
       <>
-        <strong>Open it from your projects folder.</strong> In a terminal, go to
-        the folder with your <code>.tf</code> files and run{" "}
-        <code>/path/to/terradock</code>. It can only open that folder and what
-        is inside it.
-      </>,
-      <>
-        <strong>Use the browser.</strong> It opens by itself at{" "}
-        <code>http://127.0.0.1:7331</code>. Click “Abrir carpeta” (open folder),
-        choose a project and edit in the code or in the diagram. To close it,
-        press <code>Ctrl+C</code> in the terminal.
+        The browser opens: click “Abrir carpeta” (open folder) and choose a
+        project.
       </>,
     ],
     firstRun: (
       <>
-        <strong>First time:</strong> macOS may say the developer cannot be
-        verified; run <code>xattr -d com.apple.quarantine terradock</code>. On
-        Windows, if SmartScreen appears, click “More info” → “Run anyway”.
+        <strong>If your system blocks it.</strong> On macOS, run{" "}
+        <code>xattr -d com.apple.quarantine terradock</code>. On Windows, click
+        “More info” and “Run anyway”.
       </>
     ),
-    needsTitle: "What do you need?",
-    needs: {
-      demo: {
-        what: "Try it without installing anything",
-        need: "Just your browser.",
-        link: "Open the demo",
-      },
-      edit: {
-        what: "View and edit your Terraform",
-        need: "Just the TerraDock file. It asks for no account or credentials.",
-      },
-      deploy: {
-        what: "Deploy to a simulated AWS (optional)",
-        need: "Also: Docker and Terraform or OpenTofu, plus the Floci CLI (or Docker alone, for the experimental AWS Emulator).",
-        link: "Install Floci",
-      },
-    },
+    sample: "Example: how to open TerraDock from the terminal",
     all: "All versions and checksums",
-  },
-  features: {
-    title: "What it does today and what is missing",
-    currentTitle: "Available in the local app",
-    current: [
-      {
-        title: "Code and diagram connected",
-        text: "The resources, variables and outputs of your project, with the references that join them.",
-      },
-      {
-        title: "Real-time sync",
-        text: "What you write in the code, in the inspector or in another editor reaches the diagram right away.",
-      },
-      {
-        title: "Create resources from the diagram",
-        text: "Choose an AWS or Oracle Cloud type and TerraDock writes the block with its required attributes.",
-      },
-      {
-        title: "Errors and saving",
-        text: "Syntax warnings, automatic saving of valid HCL only, and drafts you can recover if you close the tab.",
-      },
-      {
-        title: "Local deployment with Floci or AWS Emulator",
-        text: "Plan, apply and destroy against a simulated AWS on your computer, without touching your real account.",
-      },
-      {
-        title: "Everything on your computer",
-        text: "No accounts or hosted service. Your files never leave your machine.",
-      },
-    ],
-    limits: "See scope and limits",
-    plannedTitle: "On the roadmap",
-    planned: [
-      {
-        title: "Local modules",
-        text: "Go into the modules of your project and see their resources.",
-      },
-      {
-        title: "Import plans",
-        text: "Open the plan of a real project and review its changes in the diagram.",
-      },
-      {
-        title: "File management",
-        text: "Create, rename and delete .tf files from the interface.",
-      },
-    ],
-    plannedNote: "Features planned for the local app; not available yet.",
-    roadmap: "See the roadmap",
-  },
-  closing: {
-    title: "Start with an example",
-    text: "Free and open source, under the MIT License.",
-    demo: "Open the demo",
-    source: "View on GitHub",
   },
   footer: {
     visits: "We count visits with Cloudflare, without cookies.",
-    links: "Project links",
+    project: "Project",
+    limits: "Current limits",
+    roadmap: "Coming next",
+    licenses: "Licenses",
     awsIcons: "AWS icons",
+    azureIcons: "Azure icons",
+    googleIcons: "Google Cloud icons",
     ociIcons: "OCI icons",
     systemLogos: "System logos",
-    fonts: "Font licenses",
+    fonts: "Fonts",
   },
 };
