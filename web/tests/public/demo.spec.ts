@@ -4,10 +4,13 @@ import { publishedPolicy } from "./policy";
 import { isVisitCounter } from "./visits";
 
 /** The diagram shows what the code says now. */
-const ready = (page: Page) =>
-  expect(page.getByText("Diagrama al día con el código")).toBeVisible({
+/** The parser has arrived, and the diagram is the one of the text. */
+const ready = async (page: Page) => {
+  await expect(page.locator('[data-parser="ready"]')).toBeVisible({
     timeout: 30_000,
   });
+  await expect(page.getByText("Diagrama al día con el código")).toBeVisible();
+};
 const codeOf = (page: Page) =>
   page.getByRole("textbox", { name: "Código Terraform del ejemplo" });
 const node = (page: Page, id: string) => page.getByTestId(`node-${id}`);
@@ -66,7 +69,9 @@ test("real HCL and property edits update the diagram without sending code to a s
       .replace("10.0.1.0/24", "10.0.3.0/24")
       .replace("enable_dns_support = true", "enable_dns_support = false"),
   );
-  expect(requests.some((request) => request.url.endsWith(".wasm"))).toBe(true);
+  expect(
+    requests.some((request) => /\/parser[^/]*\.bin/.test(request.url)),
+  ).toBe(true);
   expect(
     requests.every(
       (request) =>
@@ -293,6 +298,7 @@ test("a new resource starts from the selected one, and a subnet is private or pu
       'resource "aws_subnet" "app" {\n  vpc_id     = aws_vpc.two.id\n  cidr_block = "10.1.1.0/24"\n}\n',
     ].join("\n"),
   );
+  await ready(page);
   await view(page, "Arquitectura");
   const create = page.getByRole("button", { name: "Crear recurso" });
   const dialog = page.getByRole("dialog", { name: "Crear recurso" });
@@ -404,17 +410,42 @@ test("a failed parser download can be retried without losing text", async ({
   page,
   context,
 }) => {
-  await context.route("**/*.wasm", (route) => route.abort());
+  await context.route("**/parser*.bin*", (route) => route.abort());
   await page.goto("/demo/");
   await expect(page.getByRole("alert")).toContainText("No se pudo iniciar");
   const editor = codeOf(page);
   const code = (await editor.inputValue()).replace("t3.micro", "t3.medium");
   await editor.fill(code);
   await expect(page.getByRole("alert")).toBeVisible();
-  await context.unroute("**/*.wasm");
+  await context.unroute("**/parser*.bin*");
   await page.getByRole("button", { name: "Reintentar" }).click();
+  await ready(page);
   await expect(node(page, "aws_instance.api")).toContainText("t3.medium");
   await expect(editor).toHaveValue(code);
+});
+
+test("the examples have their diagram before the parser arrives", async ({
+  page,
+  context,
+}) => {
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await context.route("**/parser*.bin*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/demo/");
+  await expect(node(page, "aws_instance.api")).toBeVisible();
+  await expect(page.getByText("Diagrama al día con el código")).toBeVisible();
+  await openExample(page, /API en Google Cloud/);
+  await expect(node(page, "google_cloud_run_v2_service.api")).toBeVisible();
+  // What is written meanwhile waits for it.
+  const editor = codeOf(page);
+  await editor.fill('resource "aws_vpc" "later" {\n}\n');
+  await expect(page.getByText("Leyendo el código…")).toBeVisible();
+  await expect(node(page, "aws_vpc.later")).toHaveCount(0);
+  arrive();
+  await expect(node(page, "aws_vpc.later")).toBeVisible({ timeout: 30_000 });
 });
 
 for (const width of [320, 390, 768, 1440]) {

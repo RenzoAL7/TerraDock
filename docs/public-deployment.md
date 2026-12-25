@@ -18,14 +18,20 @@ La promoción (`scripts/promote.mjs`) solo cambia el digest de `apps/terradock/o
 
 - Imagen: `ghcr.io/renzoal7/terradock-public:sha-<commit-completo>`, fijada por digest en Cortex.
 - Plataforma: `linux/arm64`, la VM OCI del clúster. No se publican imágenes amd64.
-- Construcción: `Dockerfile.public`, con bases fijadas por digest, Go para compilar el analizador WebAssembly y `npm ci` con el lockfile existente.
+- Construcción: `Dockerfile.public`, con bases fijadas por digest, Go para compilar el analizador WebAssembly y `npm ci` con el lockfile existente. El analizador va en una etapa aparte: si no cambia el código Go, se reutiliza ya compilado y comprimido.
 - Contenido servido: exclusivamente `web/dist-public/`, más `release.json` con la revisión de origen. Incluye el analizador WebAssembly y sus licencias. No contiene el servidor ni el compilador Go, el editor local, `node_modules`, credenciales ni archivos del checkout.
 - Runtime: Nginx sin privilegios, UID 101, puerto 8080, raíz de solo lectura y `/tmp` temporal.
 - `images.yml` publica con `GITHUB_TOKEN`, limitado a `contents: read` y `packages: write`.
 
 El contexto Docker usa una lista de archivos permitidos en `Dockerfile.public.dockerignore`. No se incorporan `.git`, herramientas locales, dependencias instaladas, resultados ni configuraciones privadas. La CSP de los documentos permite recursos locales y bloquea conexiones desde JavaScript. Solo el worker del analizador recibe una política que admite WebAssembly y la descarga de su binario desde el mismo origen. Las rutas desconocidas y `/api` responden 404; no hay proxy al servidor local.
 
-El binario se carga al abrir `/demo/`, no en la portada. En el build verificado ocupa aproximadamente 8,5 MB sin comprimir y 2,3 MB transferidos con gzip. Nginx comprime `application/wasm` y los assets con hash usan caché inmutable. La [guía de la demo](browser-demo.md) detalla sus límites y su funcionamiento en memoria.
+El analizador se carga al abrir `/demo/`, no en la portada. Ocupa unos 9 MB sin comprimir y 1,7 MB transferidos con Brotli (2,4 MB con gzip). Tres cosas evitan que se note:
+
+- **El primer diagrama no lo espera.** `web/first-answers.ts` pasa el analizador por los ejemplos al construir el sitio y guarda su resultado en la página. El analizador solo hace falta para el primer cambio.
+- **Se llama `.bin`, no `.wasm`.** Cloudflare guarda copia de los `.bin` [por defecto](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/#default-cached-file-extensions) y de los `.wasm` no. Nginx lo envía como `application/wasm`, que es lo que necesita el navegador para compilarlo mientras baja.
+- **Se comprime una vez, al construir la imagen.** Este Nginx no trae módulo de Brotli: la copia comprimida es otro archivo y `docker/public-nginx.conf` le pone su cabecera.
+
+Los assets con hash usan caché inmutable. La [guía de la demo](browser-demo.md) detalla sus límites y su funcionamiento en memoria.
 
 ## Comprobar la imagen localmente
 

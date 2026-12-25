@@ -10,10 +10,16 @@ import {
 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+
+// The parser of the demo, compiled for the browser. It is a .bin because
+// Cloudflare keeps a copy of those near the visitor, and not of a .wasm.
+// Usage: node scripts/build-public-demo.mjs [--compress]
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(root, "web/src/demo/generated");
-const temporary = path.join(output, `parser-${process.pid}.wasm`);
+const temporary = path.join(output, `parser-${process.pid}.bin`);
+const parser = path.join(output, "parser.bin");
 const go = process.env.GO || "go";
 mkdirSync(output, { recursive: true });
 try {
@@ -74,7 +80,22 @@ try {
     path.join(output, "parser-licenses.txt"),
     notices.join("\n\n--------------------\n\n"),
   );
-  renameSync(temporary, path.join(output, "parser.wasm"));
+  renameSync(temporary, parser);
+  if (process.argv.includes("--compress")) {
+    // As small as it gets, once: it takes seconds that a server has not.
+    const binary = readFileSync(parser);
+    writeFileSync(`${parser}.gz`, gzipSync(binary, { level: 9 }));
+    writeFileSync(
+      `${parser}.br`,
+      brotliCompressSync(binary, {
+        params: {
+          [constants.BROTLI_PARAM_QUALITY]: 11,
+          [constants.BROTLI_PARAM_LGWIN]: 24,
+          [constants.BROTLI_PARAM_SIZE_HINT]: binary.length,
+        },
+      }),
+    );
+  }
 } finally {
   rmSync(temporary, { force: true });
 }

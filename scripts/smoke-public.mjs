@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 
 const base = new URL(process.env.PUBLIC_BASE_URL || "http://127.0.0.1:8088/");
 const get = (path) =>
-  fetch(new URL(path, base), { signal: AbortSignal.timeout(15_000) });
+  fetch(new URL(path, base), {
+    headers: { "Accept-Encoding": "br, gzip" },
+    signal: AbortSignal.timeout(15_000),
+  });
 const assets = new Set();
 for (const pathname of ["./", "en/", "demo/"]) {
   const pageURL = new URL(pathname, base);
@@ -31,6 +34,20 @@ for (const pathname of ["./", "en/", "demo/"]) {
     assets.add(url.href);
   }
 }
+// The parser of the demo is found as the browser does: page, worker, parser.
+const follow = async (from, pattern) => {
+  const found = (await (await get(from)).text()).match(pattern);
+  assert.ok(found, `${pattern} in ${from}`);
+  return new URL(`assets/${found[0]}`, base);
+};
+const script = [...assets].find((url) => /\/demo-[\w-]+\.js$/.test(url));
+const worker = await follow(script, /demo-engine-[\w-]+\.js/);
+const parser = await get(await follow(worker, /parser-[\w-]+\.bin/));
+assert.equal(parser.status, 200, "parser");
+assert.equal(parser.headers.get("content-type"), "application/wasm");
+assert.match(parser.headers.get("cache-control") || "", /immutable/);
+assert.equal(parser.headers.get("content-encoding"), "br");
+assert.ok(WebAssembly.validate(await parser.arrayBuffer()), "parser");
 // Without the final slash, to the same page: no internal port in the address.
 for (const path of ["en", "demo"]) {
   const response = await fetch(new URL(path, base), {

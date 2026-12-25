@@ -1,5 +1,5 @@
 import "./generated/wasm_exec.js";
-import wasmUrl from "./generated/parser.wasm?url";
+import parserUrl from "./generated/parser.bin?url";
 import type { DemoRequest, DemoResponse } from "./types";
 
 const scope = globalThis as typeof globalThis & {
@@ -10,24 +10,22 @@ const scope = globalThis as typeof globalThis & {
   terradockDemo: (request: string) => string;
 };
 
+const WASM = "application/wasm";
 const ready = (async () => {
   const go = new scope.Go();
   const load = async () => {
-    const response = await fetch(wasmUrl, { credentials: "omit" });
+    const response = await fetch(parserUrl, { credentials: "omit" });
     if (!response.ok)
       throw new Error("No se pudo cargar el analizador del ejemplo.");
-    return response;
+    // The published server says what it is; Vite does not know it from a .bin.
+    return response.headers.get("Content-Type") === WASM
+      ? response
+      : new Response(response.body, { headers: { "Content-Type": WASM } });
   };
   // Compile while downloading, without holding the whole binary in a buffer.
-  // A server that does not send application/wasm falls back to a buffer.
   const { instance } = await WebAssembly.instantiateStreaming(
     load(),
     go.importObject,
-  ).catch(async () =>
-    WebAssembly.instantiate(
-      await (await load()).arrayBuffer(),
-      go.importObject,
-    ),
   );
   void go.run(instance).catch(() => {
     self.postMessage({
