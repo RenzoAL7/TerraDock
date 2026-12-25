@@ -113,7 +113,7 @@ La descarga de los proveedores ocupa cerca de 1 GB. Para añadir un tipo de recu
 
 ## Integración continua
 
-El workflow [CI](../.github/workflows/ci.yml) corre en pull requests, pushes a `main` y ejecuciones manuales. Usa permisos de solo lectura del repositorio y dos trabajos independientes: calidad/pruebas/build y flujos de navegador. El reporte Playwright se conserva durante siete días cuando está disponible.
+El workflow [CI](../.github/workflows/ci.yml) corre en pull requests, pushes a `main` y ejecuciones manuales. Usa permisos de solo lectura del repositorio y dos comprobaciones independientes: calidad/pruebas/build y flujos de navegador. La segunda se reparte en tres trabajos en paralelo (la app en dos mitades, y la portada con la demo). El reporte Playwright se conserva durante siete días cuando está disponible.
 
 La existencia del workflow no implica que haya corrido en GitHub: la ejecución remota comienza al publicar la rama o abrir el pull request. Las comprobaciones locales verificadas deben indicarse en la descripción del cambio.
 

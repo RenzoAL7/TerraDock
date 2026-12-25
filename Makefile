@@ -59,7 +59,7 @@ e2e-install:
 	cd web && $(NPM) exec playwright install chromium
 
 e2e:
-	GO="$(GO)" $(NPM) --prefix web run test:e2e
+	GO="$(GO)" $(NPM) --prefix web run test:e2e -- $(E2E_ARGS)
 
 public-dev:
 	$(NPM) --prefix web run dev:public
