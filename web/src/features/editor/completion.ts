@@ -101,6 +101,37 @@ const lists = {
   runtimes: named(catalog.runtimes),
   awsRegions: named(catalog.awsRegions),
   ociRegions: named(catalog.ociRegions),
+  azureRegions: named(catalog.azureRegions),
+  vmSizes: catalog.vmSizes.map((entry): Suggestion => {
+    const [label, cpus, memory] = entry.split(" ");
+    // Azure marks with a "p" the sizes with an ARM processor.
+    const arm = /^Standard_[A-Z]+\d+(?:-\d+)?[a-z]*p/.test(label);
+    return {
+      label,
+      insert: label,
+      detail: `${amount(cpus)} vCPU · ${amount(memory)} GiB${arm ? " · ARM" : ""}`,
+      kind: "value",
+    };
+  }),
+  gcpZones: named(catalog.gcpZones),
+  gcpRegions: named([
+    ...new Set(
+      catalog.gcpZones.map((zone) => zone.replace(/^(\S+)-\w /, "$1 ")),
+    ),
+  ]),
+  gcpMachines: [...catalog.gcpMachines]
+    // The small ones first: where everybody starts.
+    .sort((a, b) => Number(/^e2-/.test(b)) - Number(/^e2-/.test(a)))
+    .map((entry): Suggestion => {
+      const [label, cpus, memory] = entry.split(" ");
+      const arm = /^(?:a4x|a5x|c4a|n4a|t2a)-/.test(label);
+      return {
+        label,
+        insert: label,
+        detail: `${amount(cpus)} vCPU · ${amount(memory)} GB${arm ? " · ARM" : ""}`,
+        kind: "value",
+      };
+    }),
   shapes: catalog.shapes.map((entry): Suggestion => {
     const [label, cpus, memory] = entry.split(" ");
     return {
@@ -116,8 +147,17 @@ const lists = {
   }),
 };
 
-const cloudOf = (path: string) =>
-  /^(?:data\.|provider\.)?(aws|oci)(?:[_.]|$)/.exec(path)?.[1] ?? "";
+const clouds = {
+  aws: "Amazon Web Services",
+  azurerm: "Microsoft Azure",
+  google: "Google Cloud",
+  oci: "Oracle Cloud",
+};
+const CLOUD = Object.keys(clouds).join("|");
+const RESOURCE = new RegExp(`^(?:${CLOUD})_\\w+$`);
+const QUERY = new RegExp(`^data\\.(?:${CLOUD})_\\w+$`);
+const OF_CLOUD = new RegExp(`^(?:data\\.|provider\\.)?(${CLOUD})(?:[_.]|$)`);
+const cloudOf = (path: string) => OF_CLOUD.exec(path)?.[1] ?? "";
 
 /** The known values of an argument, without quotes. */
 function valuesOf(path: string, attribute: string): Suggestion[] {
@@ -136,16 +176,30 @@ function valuesOf(path: string, attribute: string): Suggestion[] {
       return lists.shapes;
     if (attribute === "node_shape") return lists.shapes;
   }
+  if (cloud === "azurerm") {
+    if (attribute === "location") return lists.azureRegions;
+    if (/^(?:vm_)?size$/.test(attribute)) return lists.vmSizes;
+  }
+  if (cloud === "google") {
+    if (/^(?:machine_type|node_type)$/.test(attribute))
+      return lists.gcpMachines;
+    if (attribute === "zone") return lists.gcpZones;
+    if (attribute === "region") return lists.gcpRegions;
+  }
+  // In Google Cloud a location is a region or, for some types, several.
+  const regions =
+    cloud === "google" && attribute === "location" ? lists.gcpRegions : [];
   const key = [`${path}.${attribute}`, attribute].find((name) =>
     Object.hasOwn(values, name),
   );
-  if (!key || !cloud) return [];
-  return values[key].map((label) => ({
+  if (!key || !cloud) return regions;
+  const known = values[key].map((label): Suggestion => ({
     label,
     insert: label,
     detail: meanings[`${cloud}:${label}`] ?? meanings[label],
     kind: "value",
   }));
+  return [...known, ...regions];
 }
 
 /** The names a file can refer to: what is declared, plus this very text. */
@@ -282,7 +336,7 @@ const META = ["count", "for_each", "depends_on", "provider", "lifecycle{"];
 /** The names that can start a line inside a block. */
 function namesFor(path: string, body: string, rest: string): Suggestion[] {
   const own = argumentsOf(path).filter(({ readable }) => !readable);
-  const isTop = /^(?:data\.)?(?:aws|oci)_\w+$/.test(path);
+  const isTop = RESOURCE.test(path) || QUERY.test(path);
   const all = [
     ...own.sort((a, b) => Number(b.required) - Number(a.required)),
     ...(isTop ? META : []).map((name) => ({
@@ -355,19 +409,15 @@ const outside = (
 /** The types of a kind of block: first the ones TerraDock explains. */
 function typesOf(kind: string): Suggestion[] {
   if (kind === "provider")
-    return ["aws", "oci"].map((label) => ({
+    return Object.entries(clouds).map(([label, detail]) => ({
       label,
       insert: label,
-      detail: label === "aws" ? "Amazon Web Services" : "Oracle Cloud",
+      detail,
       kind: "type",
     }));
   const prefix = kind === "data" ? "data." : "";
   return Object.keys(blocks)
-    .filter((path) =>
-      prefix
-        ? /^data\.(aws|oci)_\w+$/.test(path)
-        : /^(aws|oci)_\w+$/.test(path),
-    )
+    .filter((path) => (prefix ? QUERY : RESOURCE).test(path))
     .map((path) => path.slice(prefix.length))
     .sort(
       (a, b) =>

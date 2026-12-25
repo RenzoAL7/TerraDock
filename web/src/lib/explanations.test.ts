@@ -115,12 +115,17 @@ describe("explanations", () => {
       expect(docs.length).toBeGreaterThan(0);
       for (const { href } of docs)
         expect(href).toMatch(
-          /^https:\/\/(docs\.aws\.amazon\.com|docs\.oracle\.com|registry\.terraform\.io|developer\.hashicorp\.com)\//,
+          /^https:\/\/(docs\.aws\.amazon\.com|docs\.oracle\.com|docs\.cloud\.google\.com|learn\.microsoft\.com|registry\.terraform\.io|developer\.hashicorp\.com)\//,
         );
     }
     for (const [type, { docs }] of Object.entries(resourceExplanations))
       expect(docs.map((doc) => new URL(doc.href).hostname)).toEqual([
-        type.startsWith("oci_") ? "docs.oracle.com" : "docs.aws.amazon.com",
+        {
+          aws: "docs.aws.amazon.com",
+          azurerm: "learn.microsoft.com",
+          google: "docs.cloud.google.com",
+          oci: "docs.oracle.com",
+        }[type.split("_")[0]],
         "registry.terraform.io",
       ]);
   });
@@ -133,7 +138,8 @@ describe("explanations", () => {
       );
     expect(names("provider.aws")).toEqual(["region"]);
     expect(names("provider.aws.west")).toEqual(["region"]);
-    expect(names("provider.google")).toEqual([]);
+    expect(names("provider.google-beta")).toEqual(["region"]);
+    expect(names("provider.googleworkspace")).toEqual([]);
     expect(names("provider.awscc")).toEqual([]);
   });
 });

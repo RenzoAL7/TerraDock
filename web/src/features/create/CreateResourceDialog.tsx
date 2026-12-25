@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { Dialog } from "../../components/Dialog";
-import type { NewAttribute, NewResource, Resource } from "../../lib/types";
+import type { NewResource, Resource } from "../../lib/types";
 import { ResourceIcon } from "../architecture/ArchitectureCanvas";
+import { preview } from "./preview";
 import {
   buildResource,
   candidates,
@@ -83,26 +84,6 @@ function Field({
 const listed = (names: string[]) =>
   new Intl.ListFormat("es", { type: "conjunction" }).format(names);
 
-function shown(value: string | number | boolean) {
-  return typeof value === "string" ? JSON.stringify(value) : String(value);
-}
-
-function lines(attributes: NewAttribute[], indent: string) {
-  return attributes
-    .map(
-      (a) =>
-        `${indent}${a.name} = ${"expression" in a ? a.expression.replaceAll("\n", `\n${indent}`) : shown(a.value)}\n`,
-    )
-    .join("");
-}
-/** The block as it will be written, before Terraform's formatting. */
-function preview({ type, name, attributes, blocks = [] }: NewResource) {
-  const nested = blocks.map(
-    (block) => `\n  ${block.type} {\n${lines(block.attributes, "    ")}  }\n`,
-  );
-  return `resource "${type}" "${name}" {\n${lines(attributes, "  ")}${nested.join("")}}`;
-}
-
 export function CreateResourceDialog({
   resources,
   files,
@@ -175,9 +156,15 @@ export function CreateResourceDialog({
         ? "Ese archivo ya existe: elígelo en la lista."
         : "";
   const resource = buildResource(template, name, references);
-  const missing = referencesOf(template).filter(
-    ({ key, required }) => required && !references[key],
-  );
+  const missing = referencesOf(template)
+    .filter(({ key, required }) => required && !references[key])
+    .flatMap(({ name }) => [
+      name,
+      // What is taken from the same choice is missing too.
+      ...template.attributes
+        .filter((attr) => "follows" in attr && attr.follows === name)
+        .map((attr) => attr.name),
+    ]);
   const notices = [
     ...template.attributes.map((attr) =>
       "notice" in attr && attr.notice ? attr.notice(name) : "",
@@ -309,9 +296,9 @@ export function CreateResourceDialog({
         </div>
         {missing.length > 0 && (
           <p className="create-note" role="status">
-            {provider} exige {listed(missing.map(({ name }) => name))}. Sin
-            asignar, el bloque se crea sin {missing.length > 1 ? "ellos" : "él"}
-            : complétalo en el código antes de desplegar.
+            {provider} exige {listed(missing)}. Sin asignar, el bloque se crea
+            sin {missing.length > 1 ? "ellos" : "él"}: complétalo en el código
+            antes de desplegar.
           </p>
         )}
         {notices.map((notice) => (

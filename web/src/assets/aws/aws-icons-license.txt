@@ -4,13 +4,21 @@ AWS Architecture Icons
 The AWS icons in TerraDock are the official AWS Architecture Icons
 (https://aws.amazon.com/architecture/icons/), by Amazon Web Services, Inc.
 
-Source: the icon package of that page, release 07/31/2025, SVG files with
-their original names. AWS allows customers and partners to use it to create
-architecture diagrams, which is what TerraDock draws with them.
+Source: the icon packages of that page, SVG files with their original names.
+AWS allows customers and partners to use them to create architecture diagrams,
+which is what TerraDock draws with them.
+
+- Arch_*.svg, the tile of each service: release 01/31/2023, the last one with
+  gradients. TerraDock keeps that look on purpose; later releases use one flat
+  color.
+  https://d1.awsstatic.com/webteam/architecture-icons/q1-2023/Asset-Package_01312023.d59bb3e1bf7860fb55d4d737779e7c6fce1e35ae.zip
+- Res_*.svg and the subnets, which never had gradients: release 07/31/2025,
+  the same as in 07/31/2026.
 
 AWS Labs also publishes these icons in "AWS Icons for PlantUML", under Creative
 Commons Attribution-NoDerivs 2.0 Generic (CC BY-ND 2.0):
-https://github.com/awslabs/aws-icons-for-plantuml/tree/v23.1
+https://github.com/awslabs/aws-icons-for-plantuml/tree/v15.0 (gradients)
+https://github.com/awslabs/aws-icons-for-plantuml/tree/v23.1 (current)
 https://creativecommons.org/licenses/by-nd/2.0/
 
 The files are distributed unmodified. TerraDock only shows them at other sizes.

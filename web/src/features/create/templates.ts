@@ -1,9 +1,25 @@
 import type {
   Category,
   NewAttribute,
+  NewBlock,
   NewResource,
   Resource,
 } from "../../lib/types";
+
+/** A declaration that the user picks for an argument. */
+interface Reference {
+  /** Resource type, or "variable" for an input variable. */
+  type: string;
+  /** Attribute of the referenced resource, e.g. `id` or `arn`. */
+  attribute?: string;
+  /** Part of the name of the variable that fits; its argument if absent. */
+  named?: string;
+  /** The argument takes several: the one picked goes in a list. */
+  list?: boolean;
+  label: string;
+  /** The provider requires it: say so when nothing is picked. */
+  required: boolean;
+}
 
 /**
  * One argument of a template. Literals are written as they are; `fromName`
@@ -18,30 +34,19 @@ export type TemplateAttribute = { name: string } & (
       notice?: (name: string) => string;
     }
   | { expression: string }
-  | {
-      reference: {
-        /** Resource type, or "variable" for an input variable. */
-        type: string;
-        /** Attribute of the referenced resource, e.g. `id` or `arn`. */
-        attribute?: string;
-        /** Part of the name of the variable that fits; its argument if absent. */
-        named?: string;
-        /** The argument takes several: the one picked goes in a list. */
-        list?: boolean;
-        label: string;
-        /** The provider requires it: say so when nothing is picked. */
-        required: boolean;
-      };
-    }
+  | { reference: Reference }
+  /** Another attribute of what `follows` points to, picked only once. */
+  | { follows: string; attribute: string }
 );
 
 /** A nested block, only for the types that cannot do without it. */
 export interface TemplateBlock {
   type: string;
   attributes: TemplateAttribute[];
+  blocks?: TemplateBlock[];
 }
 
-export type Provider = "AWS" | "OCI";
+export type Provider = "AWS" | "Azure" | "Google Cloud" | "OCI";
 
 export interface ResourceTemplate {
   type: string;
@@ -414,11 +419,392 @@ const ociTemplates: ResourceTemplate[] = [
   },
 ];
 
+const azureName: TemplateAttribute = {
+  name: "name",
+  fromName: (name) => name.replaceAll("_", "-"),
+};
+/** Almost every type goes in a resource group, and in its region. */
+const inGroup: TemplateAttribute[] = [
+  {
+    name: "resource_group_name",
+    reference: {
+      type: "azurerm_resource_group",
+      attribute: "name",
+      label: "Grupo de recursos",
+      required: true,
+    },
+  },
+  { name: "location", follows: "resource_group_name", attribute: "location" },
+];
+const uniqueName =
+  "El nombre no puede repetirse en todo Azure: cámbialo si ya está en uso.";
+
+/** The same for Azure: checked against the schema of its provider. */
+const azureTemplates: ResourceTemplate[] = [
+  {
+    type: "azurerm_resource_group",
+    category: "other",
+    label: "Grupo de recursos",
+    description: "Carpeta y región de tus recursos: es lo primero que se crea.",
+    defaultName: "main",
+    attributes: [azureName, { name: "location", value: "eastus" }],
+  },
+  {
+    type: "azurerm_virtual_network",
+    category: "network",
+    label: "Red virtual",
+    description: "Red privada (VNet) con su bloque CIDR.",
+    defaultName: "main",
+    attributes: [
+      azureName,
+      ...inGroup,
+      { name: "address_space", expression: '["10.0.0.0/16"]' },
+    ],
+  },
+  {
+    type: "azurerm_subnet",
+    category: "network",
+    label: "Subred",
+    description: "Rango de direcciones dentro de una red virtual.",
+    defaultName: "app",
+    attributes: [
+      azureName,
+      {
+        name: "virtual_network_name",
+        reference: {
+          type: "azurerm_virtual_network",
+          attribute: "name",
+          label: "Red virtual",
+          required: true,
+        },
+      },
+      {
+        name: "resource_group_name",
+        follows: "virtual_network_name",
+        attribute: "resource_group_name",
+      },
+      { name: "address_prefixes", expression: '["10.0.1.0/24"]' },
+    ],
+  },
+  {
+    type: "azurerm_network_security_group",
+    category: "security",
+    label: "Grupo de seguridad de red",
+    description: "Reglas de tráfico para una subred o una interfaz.",
+    defaultName: "web",
+    attributes: [azureName, ...inGroup],
+  },
+  {
+    type: "azurerm_network_interface",
+    category: "network",
+    label: "Interfaz de red",
+    description: "Conecta una máquina virtual a una subred.",
+    defaultName: "web",
+    attributes: [azureName, ...inGroup],
+    blocks: [
+      {
+        type: "ip_configuration",
+        attributes: [
+          { name: "name", value: "internal" },
+          reference("subnet_id", "azurerm_subnet", "Subred"),
+          { name: "private_ip_address_allocation", value: "Dynamic" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "azurerm_linux_virtual_machine",
+    category: "compute",
+    label: "Máquina virtual Linux",
+    description: "Servidor con Ubuntu 24.04; necesita una interfaz de red.",
+    defaultName: "web",
+    attributes: [
+      azureName,
+      ...inGroup,
+      { name: "size", value: "Standard_B2ats_v2" },
+      { name: "admin_username", value: "azureuser" },
+      {
+        name: "network_interface_ids",
+        reference: {
+          type: "azurerm_network_interface",
+          attribute: "id",
+          list: true,
+          label: "Interfaz de red",
+          required: true,
+        },
+      },
+    ],
+    blocks: [
+      {
+        type: "admin_ssh_key",
+        attributes: [
+          { name: "username", value: "azureuser" },
+          reference("public_key", "variable", "Clave pública SSH"),
+        ],
+      },
+      {
+        type: "os_disk",
+        attributes: [
+          { name: "caching", value: "ReadWrite" },
+          { name: "storage_account_type", value: "Standard_LRS" },
+        ],
+      },
+      {
+        type: "source_image_reference",
+        attributes: [
+          { name: "publisher", value: "Canonical" },
+          { name: "offer", value: "ubuntu-24_04-lts" },
+          { name: "sku", value: "server" },
+          { name: "version", value: "latest" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "azurerm_storage_account",
+    category: "storage",
+    label: "Cuenta de almacenamiento",
+    description: "Guarda archivos, sin acceso público.",
+    defaultName: "files",
+    attributes: [
+      { name: "name", fromName: storageName },
+      ...inGroup,
+      { name: "account_tier", value: "Standard" },
+      { name: "account_replication_type", value: "LRS" },
+      { name: "allow_nested_items_to_be_public", value: false },
+    ],
+    notice: uniqueName,
+  },
+  {
+    type: "azurerm_postgresql_flexible_server",
+    category: "database",
+    label: "PostgreSQL",
+    description: "Base de datos PostgreSQL administrada por Azure.",
+    defaultName: "db",
+    attributes: [
+      { name: "name", fromName: (name) => azureServerName("psql", name) },
+      ...inGroup,
+      { name: "version", value: "16" },
+      { name: "sku_name", value: "B_Standard_B1ms" },
+      { name: "storage_mb", value: 32768 },
+      { name: "administrator_login", value: "app" },
+      reference(
+        "administrator_password",
+        "variable",
+        "Contraseña del administrador",
+        "password",
+      ),
+    ],
+    notice: `${uniqueName} Declara la variable de la contraseña con sensitive = true y no escribas su valor en el código.`,
+  },
+  {
+    type: "azurerm_key_vault",
+    category: "security",
+    label: "Key Vault",
+    description: "Guarda contraseñas, claves y certificados.",
+    defaultName: "main",
+    attributes: [
+      { name: "name", fromName: (name) => azureServerName("kv", name, 24) },
+      ...inGroup,
+      reference("tenant_id", "variable", "Directorio (tenant)", "tenant"),
+      { name: "sku_name", value: "standard" },
+      { name: "rbac_authorization_enabled", value: true },
+    ],
+    notice: uniqueName,
+  },
+];
+
+const googleResourceName: TemplateAttribute = {
+  name: "name",
+  fromName: (name) => googleName(name),
+};
+const GOOGLE_REGION = "us-central1";
+const googleUniqueName =
+  "El nombre no puede repetirse en todo Google Cloud: cámbialo si ya está en uso.";
+const destroyable =
+  "deletion_protection = false permite borrarlo con destroy: quítalo cuando guarde algo importante.";
+
+/** The same for Google Cloud: checked against the schema of its provider. */
+const googleTemplates: ResourceTemplate[] = [
+  {
+    type: "google_compute_network",
+    category: "network",
+    label: "Red VPC",
+    description: "Red privada; sus subredes se crean aparte.",
+    defaultName: "main",
+    attributes: [
+      googleResourceName,
+      { name: "auto_create_subnetworks", value: false },
+    ],
+  },
+  {
+    type: "google_compute_subnetwork",
+    category: "network",
+    label: "Subred",
+    description: "Rango de direcciones de la red en una región.",
+    defaultName: "app",
+    attributes: [
+      googleResourceName,
+      { name: "region", value: GOOGLE_REGION },
+      reference("network", "google_compute_network", "Red VPC"),
+      { name: "ip_cidr_range", value: "10.0.1.0/24" },
+    ],
+  },
+  {
+    type: "google_compute_firewall",
+    category: "security",
+    label: "Regla de firewall",
+    description: "Deja entrar HTTPS desde internet a la red.",
+    defaultName: "https",
+    attributes: [
+      googleResourceName,
+      reference("network", "google_compute_network", "Red VPC"),
+      { name: "source_ranges", expression: '["0.0.0.0/0"]' },
+    ],
+    blocks: [
+      {
+        type: "allow",
+        attributes: [
+          { name: "protocol", value: "tcp" },
+          { name: "ports", expression: '["443"]' },
+        ],
+      },
+    ],
+  },
+  {
+    type: "google_compute_instance",
+    category: "compute",
+    label: "Máquina virtual",
+    description: "Servidor con Debian en Compute Engine.",
+    defaultName: "web",
+    attributes: [
+      googleResourceName,
+      { name: "machine_type", value: "e2-micro" },
+      { name: "zone", value: `${GOOGLE_REGION}-a` },
+    ],
+    blocks: [
+      {
+        type: "boot_disk",
+        attributes: [],
+        blocks: [
+          {
+            type: "initialize_params",
+            attributes: [{ name: "image", value: "debian-cloud/debian-13" }],
+          },
+        ],
+      },
+      {
+        type: "network_interface",
+        attributes: [
+          reference("subnetwork", "google_compute_subnetwork", "Subred"),
+        ],
+      },
+    ],
+  },
+  {
+    type: "google_storage_bucket",
+    category: "storage",
+    label: "Bucket",
+    description: "Guarda archivos, sin acceso público.",
+    defaultName: "files",
+    attributes: [
+      googleResourceName,
+      { name: "location", value: "US" },
+      { name: "uniform_bucket_level_access", value: true },
+      { name: "public_access_prevention", value: "enforced" },
+    ],
+    notice: googleUniqueName,
+  },
+  {
+    type: "google_sql_database_instance",
+    category: "database",
+    label: "Cloud SQL",
+    description: "Base de datos PostgreSQL administrada por Google.",
+    defaultName: "db",
+    attributes: [
+      googleResourceName,
+      { name: "region", value: GOOGLE_REGION },
+      { name: "database_version", value: "POSTGRES_17" },
+      { name: "deletion_protection", value: false },
+    ],
+    blocks: [
+      {
+        type: "settings",
+        attributes: [
+          { name: "edition", value: "ENTERPRISE" },
+          { name: "tier", value: "db-f1-micro" },
+        ],
+      },
+    ],
+    notice: destroyable,
+  },
+  {
+    type: "google_cloud_run_v2_service",
+    category: "compute",
+    label: "Cloud Run",
+    description: "Ejecuta un contenedor sin administrar servidores.",
+    defaultName: "api",
+    attributes: [
+      googleResourceName,
+      { name: "location", value: GOOGLE_REGION },
+      { name: "deletion_protection", value: false },
+    ],
+    blocks: [
+      {
+        type: "template",
+        attributes: [],
+        blocks: [
+          {
+            type: "containers",
+            attributes: [
+              {
+                name: "image",
+                value: "us-docker.pkg.dev/cloudrun/container/hello",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    notice: `La imagen es la de ejemplo de Google: cámbiala por la tuya. ${destroyable}`,
+  },
+  {
+    type: "google_service_account",
+    category: "security",
+    label: "Cuenta de servicio",
+    description: "Identidad para una aplicación, con sus propios permisos.",
+    defaultName: "app",
+    attributes: [
+      { name: "account_id", fromName: (name) => googleAccountId(name) },
+      { name: "display_name", fromName: (name) => name },
+    ],
+  },
+  {
+    type: "google_secret_manager_secret",
+    category: "security",
+    label: "Secreto",
+    description: "Guarda una contraseña o clave, con sus versiones.",
+    defaultName: "db_password",
+    attributes: [{ name: "secret_id", fromName: (name) => googleName(name) }],
+    blocks: [
+      {
+        type: "replication",
+        attributes: [],
+        blocks: [{ type: "auto", attributes: [] }],
+      },
+    ],
+    notice:
+      "Crea el secreto vacío: su valor se guarda aparte, en google_secret_manager_secret_version.",
+  },
+];
+
 export const templatesOf: Record<Provider, ResourceTemplate[]> = {
   AWS: awsTemplates,
+  Azure: azureTemplates,
+  "Google Cloud": googleTemplates,
   OCI: ociTemplates,
 };
-export const templates = [...awsTemplates, ...ociTemplates];
+export const templates = Object.values(templatesOf).flat();
 
 /** The provider a project already works with; AWS when it does not say. */
 export function providerOf(resources: Resource[]): Provider {
@@ -428,7 +814,41 @@ export function providerOf(resources: Resource[]): Provider {
         r.type.startsWith(`${provider}_`) ||
         (r.block === "provider" && r.name.startsWith(provider)),
     );
-  return uses("oci") && !uses("aws") ? "OCI" : "AWS";
+  if (uses("aws")) return "AWS";
+  if (uses("azurerm")) return "Azure";
+  if (uses("google")) return "Google Cloud";
+  return uses("oci") ? "OCI" : "AWS";
+}
+
+/** A storage account name: 3 to 24 lowercase letters and digits. */
+export function storageName(name: string) {
+  return `st${name.toLowerCase().replace(/[^a-z0-9]/g, "")}`
+    .padEnd(3, "0")
+    .slice(0, 24);
+}
+/** Lowercase letters, digits and single "-", with a letter first. */
+export function azureServerName(kind: string, name: string, max = 63) {
+  return `${kind}-${name.toLowerCase()}`
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, max)
+    .replace(/-$/, "");
+}
+
+/** Lowercase letters, digits and single "-", starting with a letter. */
+export function googleName(name: string) {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^[^a-z]+/, "")
+      .slice(0, 63)
+      .replace(/-$/, "") || "main"
+  );
+}
+/** The identifier of a service account: from 6 to 30 characters. */
+export function googleAccountId(name: string) {
+  const id = googleName(name);
+  return (id.length < 6 ? `cuenta-${id}` : id).slice(0, 30).replace(/-$/, "");
 }
 
 /** An Autonomous Database name: up to 30 letters and digits, a letter first. */
@@ -519,18 +939,18 @@ export function referenceExpression(
  * argument, after its block if it is nested ("create_vnic_details.subnet_id").
  */
 export function referencesOf(template: ResourceTemplate) {
-  const pick = (attributes: TemplateAttribute[], block = "") =>
-    attributes.flatMap((attr) =>
+  const pick = (
+    { attributes, blocks = [] }: Omit<TemplateBlock, "type">,
+    inside = "",
+  ): (Reference & { key: string; name: string })[] => [
+    ...attributes.flatMap((attr) =>
       "reference" in attr
-        ? [{ key: block + attr.name, name: attr.name, ...attr.reference }]
+        ? [{ key: inside + attr.name, name: attr.name, ...attr.reference }]
         : [],
-    );
-  return [
-    ...pick(template.attributes),
-    ...(template.blocks ?? []).flatMap((block) =>
-      pick(block.attributes, `${block.type}.`),
     ),
+    ...blocks.flatMap((block) => pick(block, `${inside}${block.type}.`)),
   ];
+  return pick(template);
 }
 
 /** The template's default name, numbered if a resource already uses it. */
@@ -570,18 +990,23 @@ export function buildResource(
           name: attr.name,
           expression: references[block + attr.name],
         });
+      else if ("follows" in attr && references[block + attr.follows])
+        attributes.push({
+          name: attr.name,
+          expression: references[block + attr.follows].replace(
+            /\w+$/,
+            attr.attribute,
+          ),
+        });
     }
     return attributes;
   };
-  return {
-    type: template.type,
-    name,
-    attributes: build(template.attributes),
-    ...(template.blocks && {
-      blocks: template.blocks.map((block) => ({
-        type: block.type,
-        attributes: build(block.attributes, `${block.type}.`),
-      })),
+  const nested = (block: TemplateBlock, inside = ""): NewBlock => ({
+    type: block.type,
+    attributes: build(block.attributes, inside),
+    ...(block.blocks && {
+      blocks: block.blocks.map((one) => nested(one, `${inside}${one.type}.`)),
     }),
-  };
+  });
+  return { ...nested(template), name };
 }

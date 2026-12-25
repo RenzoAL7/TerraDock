@@ -827,6 +827,94 @@ test("la pestaña Emulador avisa de que omite los .tf.json", async ({
   );
 });
 
+test("la pestaña Emulador inicia el emulador de cada nube del proyecto", async ({
+  page,
+}) => {
+  const azure = (reachable: boolean) => ({
+    id: "azurerm",
+    name: "Azure",
+    endpoint: "https://127.0.0.1:4577",
+    reachable,
+  });
+  const compartment = "ocid1.tenancy.oc1..emulador";
+  let run: { action: string; variables: Record<string, string> } | undefined;
+  await page.route("**/api/floci/run", async (route) => {
+    run = route.request().postDataJSON();
+    await route.fulfill({ status: 202, json: {} });
+  });
+  let started = false;
+  await page.route("**/api/floci", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      json: {
+        ...(await response.json()),
+        clouds: [
+          { ...azure(true), id: "aws", name: "AWS" },
+          azure(started),
+          { ...azure(started), id: "google", name: "Google Cloud" },
+          { ...azure(started), id: "oci", name: "Oracle Cloud" },
+        ],
+        isolated: true,
+        canStart: true,
+        reachable: started,
+        terraform: "/usr/local/bin/docker",
+        terraformVersion: "1.17.3",
+        variables: [
+          {
+            name: "compartment_id",
+            required: true,
+            provided: false,
+            suggestion: compartment,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Emulador", exact: true }).click();
+  const checks = page.locator(".deploy-check");
+  await expect(checks).toContainText([
+    "Floci · AWSConectado",
+    "Floci · AzureSin respuesta",
+    "Floci · Google CloudSin respuesta",
+    "Floci · Oracle CloudSin respuesta",
+    "en un contenedor sin internet",
+    "Estado en Floci",
+  ]);
+  // One button starts all the ones that are missing.
+  await page.getByRole("button", { name: "Iniciar Floci" }).click();
+  await expect.poll(() => run?.action).toBe("start");
+
+  // What only exists in the emulator is already filled in.
+  started = true;
+  await expect(page.getByLabel("Variable compartment_id")).toHaveValue(
+    compartment,
+  );
+  await page.getByRole("button", { name: "Generar plan", exact: true }).click();
+  await expect.poll(() => run?.action).toBe("plan");
+  expect(run!.variables).toEqual({ compartment_id: compartment });
+});
+
+test("la pestaña Emulador no ejecuta proyectos que llegarían a una cuenta real", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openLocalFolder(
+    page,
+    {
+      "main.tf": 'resource "azuread_group" "team" {\n  display_name = "x"\n}\n',
+    },
+    "azuread_group.team",
+  );
+  await page.getByRole("button", { name: "Emulador", exact: true }).click();
+  await expect(page.getByTestId("deploy-blocked")).toContainText(
+    "main.tf declara recursos de Microsoft Entra ID",
+  );
+  await expect(
+    page.getByRole("button", { name: "Generar plan", exact: true }),
+  ).toBeDisabled();
+});
+
 test("solo la pestaña Emulador consulta /api/floci", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (entry) => {

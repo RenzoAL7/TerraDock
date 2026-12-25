@@ -31,6 +31,39 @@ const ociRegistry = (page: string) => ({
   label: ENGLISH,
   href: `https://registry.terraform.io/providers/oracle/oci/latest/docs${page}`,
 });
+const microsoft = (page: string) => ({
+  label: "Azure",
+  href: `https://learn.microsoft.com/es-es/azure/${page}`,
+});
+const azureRegistry = (page: string) => ({
+  label: ENGLISH,
+  href: `https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs${page}`,
+});
+const google = (page: string) => ({
+  label: "Google Cloud",
+  href: `https://docs.cloud.google.com/${page}?hl=es`,
+});
+const googleRegistry = (page: string) => ({
+  label: ENGLISH,
+  href: `https://registry.terraform.io/providers/hashicorp/google/latest/docs${page}`,
+});
+const googleUnique = "No puede repetirse en todo Google Cloud.";
+const googleName = "El nombre. No puede repetirse dentro de tu proyecto.";
+/** What the `_iam_member` types of Google Cloud share: who can do what. */
+const googleAccess = {
+  role: "El rol: el conjunto de permisos que se da.",
+  member:
+    "A quién se le da: una persona, una cuenta de servicio o allUsers, que es cualquiera.",
+};
+const deletion_protection =
+  "Con true, que es lo que viene, Terraform no puede borrarlo hasta que lo cambies.";
+/** The same arguments mean the same in almost every Azure type. */
+const inGroup = {
+  resource_group_name:
+    "El grupo de recursos donde se crea: la carpeta con la que Azure reúne lo que administras junto.",
+  location: "La región de Azure donde se crea, como eastus.",
+};
+const azureUnique = "No puede repetirse en todo Azure.";
 /** The same argument means the same in almost every OCI type. */
 const compartment_id =
   "El compartimento donde se crea: la carpeta con la que Oracle Cloud agrupa recursos y permisos.";
@@ -642,6 +675,436 @@ export const resourceExplanations: Record<string, Explanation> = {
       ociRegistry("/resources/identity_compartment"),
     ],
   },
+  azurerm_resource_group: {
+    summary:
+      "Una carpeta para reunir los recursos que administras juntos. En Azure, casi todo se crea dentro de una; al borrarla, se borra lo que contiene.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de tu suscripción.",
+      location:
+        "La región donde Azure guarda los datos del grupo. Sus recursos pueden estar en otras.",
+    },
+    docs: [
+      microsoft(
+        "azure-resource-manager/management/manage-resource-groups-portal",
+      ),
+      azureRegistry("/resources/resource_group"),
+    ],
+  },
+  azurerm_virtual_network: {
+    summary:
+      "Tu red privada dentro de Azure (VNet). En ella se crean las subredes y, dentro de estas, recursos como las máquinas.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su grupo de recursos.",
+      ...inGroup,
+      address_space:
+        "Las direcciones IP de la red, en uno o varios bloques. El número tras la barra indica el tamaño: /16 son 65 536 direcciones.",
+      dns_servers:
+        "Los servidores de nombres que usa. Si faltan, usa los de Azure.",
+    },
+    docs: [
+      microsoft("virtual-network/virtual-networks-overview"),
+      azureRegistry("/resources/virtual_network"),
+    ],
+  },
+  azurerm_subnet: {
+    summary:
+      "Una parte de la red virtual con sus propias direcciones, para separar los recursos y decidir qué tráfico les llega.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su red.",
+      resource_group_name: "El grupo de recursos de su red virtual.",
+      virtual_network_name:
+        "La red a la que pertenece: la subred se crea dentro de ella.",
+      address_prefixes:
+        "Las direcciones de esta subred, tomadas de las de su red. Azure se reserva cinco; la más pequeña es /29.",
+      delegation:
+        "Reserva la subred para un servicio de Azure, como PostgreSQL, que la necesita para él solo.",
+    },
+    docs: [
+      microsoft("virtual-network/virtual-network-manage-subnet"),
+      azureRegistry("/resources/subnet"),
+    ],
+  },
+  azurerm_network_security_group: {
+    summary:
+      "Reglas que dejan pasar o bloquean el tráfico. Se aplica a una subred o a la interfaz de red de una máquina.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su grupo de recursos.",
+      ...inGroup,
+      security_rule:
+        "Una regla: qué tráfico, de dónde, hacia dónde y si se permite. La prioridad va de 100 a 4096 y se aplica primero la menor.",
+    },
+    docs: [
+      microsoft("virtual-network/network-security-groups-overview"),
+      azureRegistry("/resources/network_security_group"),
+    ],
+  },
+  azurerm_subnet_network_security_group_association: {
+    summary:
+      "Aplica las reglas de un grupo de seguridad a todo lo que hay en una subred.",
+    properties: {
+      subnet_id: "La subred que queda protegida.",
+      network_security_group_id: "El grupo con las reglas.",
+    },
+    docs: [
+      microsoft("virtual-network/network-security-groups-overview"),
+      azureRegistry("/resources/subnet_network_security_group_association"),
+    ],
+  },
+  azurerm_public_ip: {
+    summary:
+      "Una dirección IP a la que se puede llegar desde internet. Se asigna a una interfaz de red o a un balanceador.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su grupo de recursos.",
+      ...inGroup,
+      allocation_method:
+        "Con Static, la dirección no cambia. Es la única opción con el tipo Standard, el predeterminado.",
+      sku: "El tipo de dirección. El predeterminado es Standard.",
+    },
+    docs: [
+      microsoft("virtual-network/ip-services/public-ip-addresses"),
+      azureRegistry("/resources/public_ip"),
+    ],
+  },
+  azurerm_network_interface: {
+    summary:
+      "La conexión de una máquina virtual a la red: dice en qué subred está y qué direcciones tiene.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su grupo de recursos.",
+      ...inGroup,
+      ip_configuration:
+        "Su subred, cómo recibe la dirección privada y, si la tiene, su dirección pública.",
+    },
+    docs: [
+      microsoft("virtual-network/virtual-network-network-interface"),
+      azureRegistry("/resources/network_interface"),
+    ],
+  },
+  azurerm_linux_virtual_machine: {
+    summary:
+      "Una máquina virtual con Linux: un servidor en Azure donde ejecutar tu aplicación.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su grupo de recursos.",
+      ...inGroup,
+      size: "El tamaño, que determina su procesador y su memoria. Standard_B2ats_v2 tiene 2 vCPU y 1 GiB.",
+      admin_username: "El usuario con el que entras en la máquina.",
+      network_interface_ids:
+        "Sus interfaces de red. La primera es la principal: decide en qué subred está.",
+      admin_ssh_key:
+        "La clave pública SSH con la que te conectas, sin contraseña. La privada se queda en tu equipo.",
+      os_disk: "El disco del sistema: su tipo y cómo usa la memoria caché.",
+      source_image_reference:
+        "La imagen con el sistema operativo: quién la publica, cuál es y su versión.",
+    },
+    docs: [
+      microsoft("virtual-machines/linux/overview"),
+      azureRegistry("/resources/linux_virtual_machine"),
+    ],
+  },
+  azurerm_storage_account: {
+    summary:
+      "Un espacio para guardar datos en Azure Storage, como las imágenes de una web o copias de seguridad.",
+    properties: {
+      name: `El nombre: de 3 a 24 letras minúsculas y números. ${azureUnique}`,
+      ...inGroup,
+      account_tier:
+        "Standard sirve para casi todo. Premium es más rápido y más caro.",
+      account_replication_type:
+        "Cuántas copias guarda y dónde. LRS son tres en el mismo centro de datos; GRS añade otra región.",
+      allow_nested_items_to_be_public:
+        "Con false, ningún archivo puede hacerse público. Viene en true.",
+    },
+    docs: [
+      microsoft("storage/common/storage-account-overview"),
+      azureRegistry("/resources/storage_account"),
+    ],
+  },
+  azurerm_private_dns_zone: {
+    summary:
+      "Nombres que solo se resuelven dentro de tus redes, para llegar a un recurso privado sin usar su dirección.",
+    properties: {
+      name: "El dominio de la zona, como tienda.postgres.database.azure.com.",
+      resource_group_name: inGroup.resource_group_name,
+    },
+    docs: [
+      microsoft("dns/private-dns-overview"),
+      azureRegistry("/resources/private_dns_zone"),
+    ],
+  },
+  azurerm_private_dns_zone_virtual_network_link: {
+    summary:
+      "Conecta una zona de nombres privada con una red, para que sus máquinas puedan usarla.",
+    properties: {
+      name: "El nombre del enlace.",
+      private_dns_zone_id: "La zona que se comparte.",
+      virtual_network_id: "La red que podrá usar sus nombres.",
+    },
+    docs: [
+      microsoft("dns/private-dns-overview"),
+      azureRegistry("/resources/private_dns_zone_virtual_network_link"),
+    ],
+  },
+  azurerm_postgresql_flexible_server: {
+    summary:
+      "Un servidor de bases de datos PostgreSQL administrado: Azure se ocupa de la máquina, las copias de seguridad y las actualizaciones.",
+    properties: {
+      name: `El nombre, con el que te conectas. ${azureUnique}`,
+      ...inGroup,
+      version: "La versión de PostgreSQL.",
+      sku_name:
+        "El tamaño del servidor. B_Standard_B1ms es de los más pequeños, para probar.",
+      storage_mb: "El espacio en disco, en megabytes: 32768 son 32 GiB.",
+      delegated_subnet_id:
+        "La subred reservada donde se crea, para que solo se llegue desde tu red.",
+      private_dns_zone_id:
+        "La zona de nombres privada con la que se le encuentra dentro de la red.",
+      public_network_access_enabled:
+        "Con false, no se puede llegar desde internet. Viene en true, aunque sin reglas de firewall no entra nadie.",
+      administrator_login: "El usuario administrador.",
+      administrator_password:
+        "Su contraseña. Mejor en una variable con sensitive = true que escrita en el código.",
+    },
+    docs: [
+      microsoft("postgresql/overview"),
+      azureRegistry("/resources/postgresql_flexible_server"),
+    ],
+  },
+  azurerm_key_vault: {
+    summary:
+      "Un almacén para contraseñas, claves y certificados, para no dejarlos escritos en el código ni en las máquinas.",
+    properties: {
+      name: `El nombre: de 3 a 24 letras, números y guiones. ${azureUnique}`,
+      ...inGroup,
+      tenant_id:
+        "El directorio de Microsoft Entra que identifica a quienes pueden usarlo.",
+      sku_name:
+        "El nivel: standard protege las claves con software; premium, con equipos dedicados (HSM).",
+      rbac_authorization_enabled:
+        "Con true, los permisos se dan con los roles de Azure, que es lo recomendado.",
+    },
+    docs: [
+      microsoft("key-vault/general/overview"),
+      azureRegistry("/resources/key_vault"),
+    ],
+  },
+  google_compute_network: {
+    summary:
+      "Tu red privada dentro de Google Cloud (VPC). Es global: sus subredes pueden estar en cualquier región.",
+    properties: {
+      name: googleName,
+      auto_create_subnetworks:
+        "Con false, creas tú las subredes. Viene en true, que crea una en cada región.",
+      routing_mode:
+        "Si sus rutas dinámicas valen en una región (REGIONAL) o en todas (GLOBAL).",
+    },
+    docs: [
+      google("vpc/docs/vpc"),
+      googleRegistry("/resources/compute_network"),
+    ],
+  },
+  google_compute_subnetwork: {
+    summary:
+      "Una parte de la red con sus propias direcciones, en una región. Las máquinas se conectan a ella.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su región.",
+      region: "La región donde está, como us-central1.",
+      network: "La red a la que pertenece: la subred se crea dentro de ella.",
+      ip_cidr_range:
+        "Las direcciones de la subred. Google se reserva cuatro; la más pequeña es /29.",
+      private_ip_google_access:
+        "Con true, las máquinas sin dirección pública pueden usar los servicios de Google.",
+    },
+    docs: [
+      google("vpc/docs/subnets"),
+      googleRegistry("/resources/compute_subnetwork"),
+    ],
+  },
+  google_compute_firewall: {
+    summary:
+      "Una regla que deja pasar o bloquea tráfico en la red. Si ninguna lo permite, no entra nada desde internet.",
+    properties: {
+      name: googleName,
+      network: "La red donde se aplica.",
+      allow: "Lo que deja pasar: el protocolo y los puertos.",
+      deny: "Lo que bloquea: el protocolo y los puertos.",
+      direction: "Si vale para lo que entra (INGRESS) o lo que sale (EGRESS).",
+      source_ranges:
+        "Desde qué direcciones se puede entrar. 0.0.0.0/0 es todo internet.",
+      target_tags:
+        "A qué máquinas se aplica, por sus etiquetas de red. Si falta, a todas.",
+    },
+    docs: [
+      google("firewall/docs/firewalls"),
+      googleRegistry("/resources/compute_firewall"),
+    ],
+  },
+  google_compute_instance: {
+    summary:
+      "Una máquina virtual de Compute Engine: un servidor donde ejecutar tu aplicación.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su zona.",
+      machine_type:
+        "El tipo de máquina, que determina su procesador y su memoria. e2-micro tiene 2 vCPU compartidas y 1 GB.",
+      zone: "La zona donde está: un centro de datos de una región, como us-central1-a.",
+      boot_disk: "El disco del sistema y la imagen con la que arranca.",
+      network_interface:
+        "Su conexión a la red: la subred y, con access_config, una dirección pública.",
+      tags: "Etiquetas de red, para aplicarle reglas de firewall.",
+      service_account: "La identidad con la que usa otros servicios.",
+      metadata_startup_script: "Lo que ejecuta al arrancar.",
+    },
+    docs: [
+      google("compute/docs/instances"),
+      googleRegistry("/resources/compute_instance"),
+    ],
+  },
+  google_storage_bucket: {
+    summary:
+      "Un espacio para guardar archivos en Cloud Storage, como las imágenes de una web o copias de seguridad.",
+    properties: {
+      name: `El nombre del bucket. ${googleUnique}`,
+      location:
+        "Dónde se guardan los archivos: una región, o varias a la vez, como US.",
+      uniform_bucket_level_access:
+        "Con true, los permisos se dan al bucket entero y no archivo por archivo.",
+      public_access_prevention:
+        "Con enforced, nadie puede hacerlo público, ni por error.",
+      storage_class:
+        "Según lo a menudo que se lean: STANDARD para el uso diario; ARCHIVE, el más barato, para casi nunca.",
+      force_destroy:
+        "Con true, Terraform puede borrarlo aunque tenga archivos dentro.",
+    },
+    docs: [
+      google("storage/docs/buckets"),
+      googleRegistry("/resources/storage_bucket"),
+    ],
+  },
+  google_storage_bucket_iam_member: {
+    summary: "Un permiso sobre un bucket: quién puede hacer qué con él.",
+    properties: { bucket: "El bucket al que se da acceso.", ...googleAccess },
+    docs: [
+      google("storage/docs/access-control/iam"),
+      googleRegistry("/resources/storage_bucket_iam"),
+    ],
+  },
+  google_sql_database_instance: {
+    summary:
+      "Un servidor de bases de datos administrado en Cloud SQL: Google se ocupa de la máquina y de las actualizaciones.",
+    properties: {
+      name: "El nombre. Si lo borras, no podrás reutilizarlo durante unos días.",
+      region: "La región donde está, como us-central1.",
+      database_version:
+        "El motor y su versión: PostgreSQL, MySQL o SQL Server.",
+      deletion_protection,
+      settings:
+        "Su edición, su tamaño (tier), las copias de seguridad y quién puede conectarse.",
+    },
+    docs: [
+      google("sql/docs/postgres/introduction"),
+      googleRegistry("/resources/sql_database_instance"),
+    ],
+  },
+  google_sql_user: {
+    summary: "Un usuario con el que entrar en una base de datos de Cloud SQL.",
+    properties: {
+      name: "El nombre del usuario.",
+      instance: "El servidor de bases de datos donde se crea.",
+      password:
+        "Su contraseña. Mejor en una variable con sensitive = true que escrita en el código.",
+    },
+    docs: [
+      google("sql/docs/postgres/users"),
+      googleRegistry("/resources/sql_user"),
+    ],
+  },
+  google_cloud_run_v2_service: {
+    summary:
+      "Ejecuta un contenedor que responde a peticiones web, sin administrar servidores. Sin visitas, puede bajar a cero.",
+    properties: {
+      name: "El nombre. No puede repetirse dentro de su región.",
+      location: "La región donde se ejecuta, como us-central1.",
+      deletion_protection,
+      ingress: "Desde dónde se puede llamar: internet o solo tus redes.",
+      template:
+        "Lo que se ejecuta: la imagen, sus variables, sus secretos y su identidad.",
+    },
+    docs: [
+      google("run/docs/overview/what-is-cloud-run"),
+      googleRegistry("/resources/cloud_run_v2_service"),
+    ],
+  },
+  google_cloud_run_v2_service_iam_member: {
+    summary: "Un permiso sobre un servicio de Cloud Run: quién puede llamarlo.",
+    properties: {
+      name: "El servicio al que se da acceso.",
+      location: "La región del servicio.",
+      ...googleAccess,
+    },
+    docs: [
+      google("run/docs/authenticating/public"),
+      googleRegistry("/resources/cloud_run_v2_service_iam"),
+    ],
+  },
+  google_service_account: {
+    summary:
+      "Una identidad para una aplicación o una máquina, en vez de para una persona. Se le dan solo los permisos que necesita.",
+    properties: {
+      account_id:
+        "Su identificador, de 6 a 30 caracteres. Forma parte de su dirección de correo.",
+      display_name: "El nombre que ves en la consola.",
+      description: "Una nota sobre para qué sirve.",
+    },
+    docs: [
+      google("iam/docs/service-account-overview"),
+      googleRegistry("/resources/google_service_account"),
+    ],
+  },
+  google_project_iam_member: {
+    summary: "Un permiso sobre todo el proyecto: quién puede hacer qué en él.",
+    properties: {
+      project: "El proyecto de Google Cloud donde vale el permiso.",
+      ...googleAccess,
+    },
+    docs: [
+      google("iam/docs/overview"),
+      googleRegistry("/resources/google_project_iam"),
+    ],
+  },
+  google_secret_manager_secret: {
+    summary:
+      "Un lugar seguro para una contraseña o una clave, para no dejarla escrita en el código. Guarda todas sus versiones.",
+    properties: {
+      secret_id: googleName,
+      replication: "En qué regiones se guarda. Con auto, lo decide Google.",
+    },
+    docs: [
+      google("secret-manager/docs/overview"),
+      googleRegistry("/resources/secret_manager_secret"),
+    ],
+  },
+  google_secret_manager_secret_version: {
+    summary:
+      "El valor de un secreto. Para cambiarlo se crea otra versión: la anterior se conserva.",
+    properties: {
+      secret: "El secreto al que pertenece.",
+      secret_data:
+        "El valor. Queda también en el estado de Terraform: protégelo.",
+    },
+    docs: [
+      google("secret-manager/docs/add-secret-version"),
+      googleRegistry("/resources/secret_manager_secret_version"),
+    ],
+  },
+  google_secret_manager_secret_iam_member: {
+    summary: "Un permiso sobre un secreto: quién puede leerlo o cambiarlo.",
+    properties: {
+      secret_id: "El secreto al que se da acceso.",
+      ...googleAccess,
+    },
+    docs: [
+      google("secret-manager/docs/manage-access-to-secrets"),
+      googleRegistry("/resources/secret_manager_secret_iam"),
+    ],
+  },
 };
 
 const provider: Explanation = {
@@ -740,6 +1203,39 @@ const ociProvider: Explanation = {
   ],
 };
 
+const azureProvider: Explanation = {
+  summary: provider.summary,
+  properties: {
+    features:
+      "Opciones de comportamiento del proveedor. Es obligatorio, aunque se deje vacío.",
+    ...provider.properties,
+    subscription_id: "La suscripción de Azure donde se crean los recursos.",
+  },
+  docs: [
+    ...provider.docs,
+    { label: "Proveedor de Azure (en inglés)", href: azureRegistry("").href },
+  ],
+};
+
+const googleProvider: Explanation = {
+  summary: provider.summary,
+  properties: {
+    project: "El proyecto de Google Cloud donde se crean los recursos.",
+    region: "La región que se usa si un recurso no dice la suya.",
+    zone: "La zona que se usa si un recurso no dice la suya.",
+    ...provider.properties,
+    credentials:
+      "Las credenciales de una cuenta de servicio. Sin ellas, usa las de tu equipo.",
+  },
+  docs: [
+    ...provider.docs,
+    {
+      label: "Proveedor de Google Cloud (en inglés)",
+      href: googleRegistry("").href,
+    },
+  ],
+};
+
 /**
  * Arguments the language itself adds to these blocks, explained only where
  * they appear. Elsewhere the same name can mean something else: a module can
@@ -766,8 +1262,12 @@ const shared: Record<
     applies: (r) => ["resource", "data"].includes(r.block),
   },
   tags: {
-    text: "Etiquetas para reconocer y organizar el recurso en AWS, como Name.",
-    applies: (r) => r.block === "resource" && r.type.startsWith("aws_"),
+    text: "Etiquetas para reconocer y organizar el recurso, como Name.",
+    applies: (r) => r.block === "resource" && /^(aws|azurerm)_/.test(r.type),
+  },
+  labels: {
+    text: "Etiquetas para reconocer y organizar el recurso.",
+    applies: (r) => r.block === "resource" && r.type.startsWith("google_"),
   },
   freeform_tags: {
     text: "Etiquetas para reconocer y organizar el recurso en Oracle Cloud.",
@@ -785,6 +1285,13 @@ export function explanationOf(resource: Resource): Explanation | undefined {
     return awsProvider;
   if (resource.block === "provider" && /^oci(\.|$)/.test(resource.name))
     return ociProvider;
+  if (resource.block === "provider" && /^azurerm(\.|$)/.test(resource.name))
+    return azureProvider;
+  if (
+    resource.block === "provider" &&
+    /^google(-beta)?(\.|$)/.test(resource.name)
+  )
+    return googleProvider;
   return blockExplanations[resource.block];
 }
 

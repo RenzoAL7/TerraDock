@@ -310,13 +310,65 @@ describe("diagram icons", () => {
     const ec2 = "aws-Arch_Amazon-EC2_64";
     // Inside the file, as AWS drew it: an exported SVG cannot depend on
     // TerraDock running, nor on an editor that shows pictures.
-    const file = iconSvgs["Arch_Amazon-EC2_64"];
-    expect(svg.split(file.slice(file.indexOf("<svg")))).toHaveLength(2);
+    const shape = / d="[^"]+"/.exec(iconSvgs["Arch_Amazon-EC2_64"])![0];
+    expect(svg.split(shape)).toHaveLength(2);
     expect(svg).toContain(`<symbol id="icon-${ec2}" viewBox="0 0 80 80"><svg`);
     expect(svg).not.toContain("<image");
     expect(svg.split(`href="#icon-${ec2}"`)).toHaveLength(3);
     expect(svg).not.toMatch(new RegExp(`href="#icon-${ec2}"[^>]*color=`));
     expect(svg).toMatch(/<symbol id="icon-(?!aws-)[^"]+"/);
+  });
+
+  it("gives each official icon its own gradient", () => {
+    const graph = buildGraph(
+      [
+        resource("aws_instance.a"),
+        resource("aws_s3_bucket.b"),
+        resource("azurerm_storage_account.c"),
+      ],
+      [],
+      "",
+    );
+    const { svg } = diagramToSvg({ ...graph, caption, iconSvgs });
+    const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const used = [...svg.matchAll(/(?:url\(|href=")#([^")]+)/g)];
+    expect(used.length).toBeGreaterThan(3);
+    for (const [, id] of used) expect(ids).toContain(id);
+    // The green of S3, not the orange of EC2, which comes first.
+    const [, bucket] = svg.split('<symbol id="icon-aws-Arch_Amazon-Simple-');
+    expect(bucket.split("</symbol>")[0]).toMatch(
+      /<linearGradient[^>]* id="(aws-Arch_Amazon-Simple-[^"]+)">\s*<stop stop-color="#1B660F"[\s\S]*url\(#\1\)/,
+    );
+  });
+
+  it("gives each Google icon its own colors", () => {
+    const graph = buildGraph(
+      [
+        resource("google_compute_network.a"),
+        resource("google_storage_bucket.b"),
+        resource("google_secret_manager_secret.c"),
+      ],
+      [],
+      "",
+    );
+    const { svg } = diagramToSvg({ ...graph, caption, iconSvgs });
+    // Google calls them all `cls-1`: a style in a file reaches all of it.
+    const styles = [...svg.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)];
+    expect(styles.length).toBeGreaterThan(1);
+    const names = styles.map(
+      ([, css]) =>
+        new Set([...css.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(([, n]) => n)),
+    );
+    expect(new Set(names.flatMap((one) => [...one])).size).toBe(
+      names.reduce((total, { size }) => total + size, 0),
+    );
+    const used = [...svg.matchAll(/\sclass="(google-[^"]+)"/g)].flatMap(
+      ([, classes]) => classes.split(/\s+/),
+    );
+    expect(used.length).toBeGreaterThan(3);
+    const known = names.flatMap((one) => [...one]);
+    for (const name of used) expect(known).toContain(name);
   });
 
   it("reads the shapes of every icon the cards use", () => {

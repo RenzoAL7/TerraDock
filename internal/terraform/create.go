@@ -34,16 +34,19 @@ type NewResource struct {
 	Blocks []NewBlock `json:"blocks,omitempty"`
 }
 
-// NewBlock is a nested block of a new resource. It has no blocks of its own.
+// NewBlock is a nested block of a new resource. A Google Cloud machine says
+// its image in a block inside another.
 type NewBlock struct {
 	Type       string         `json:"type"`
 	Attributes []NewAttribute `json:"attributes"`
+	Blocks     []NewBlock     `json:"blocks,omitempty"`
 }
 
 const (
 	maxIdentifier     = 64
 	maxNewAttributes  = 32
-	maxNewBlocks      = 8
+	maxNewBlocks      = 8 // side by side
+	maxNewBlockDepth  = 3
 	maxNewExpression  = 4096
 	newBlockMaxLength = 64 * 1024
 )
@@ -166,30 +169,41 @@ func declaredIn(files map[string]string, resourceType, name string) string {
 }
 
 func resourceBlock(spec NewResource) (string, error) {
-	if len(spec.Blocks) > maxNewBlocks {
-		return "", fmt.Errorf("un recurso nuevo admite hasta %d bloques", maxNewBlocks)
-	}
 	file := hclwrite.NewEmptyFile()
 	body := file.Body().AppendNewBlock("resource", []string{spec.Type, spec.Name}).Body()
-	if err := setAttributes(body, spec.Attributes); err != nil {
+	if err := fillBody(body, spec.Attributes, spec.Blocks, maxNewBlockDepth); err != nil {
 		return "", err
-	}
-	for i, block := range spec.Blocks {
-		if !ValidName(block.Type) {
-			return "", fmt.Errorf("el bloque %q no es un identificador HCL válido", block.Type)
-		}
-		if i > 0 || len(spec.Attributes) > 0 {
-			body.AppendNewline()
-		}
-		if err := setAttributes(body.AppendNewBlock(block.Type, nil).Body(), block.Attributes); err != nil {
-			return "", fmt.Errorf("%s: %w", block.Type, err)
-		}
 	}
 	formatted := string(hclwrite.Format(file.Bytes()))
 	if len(formatted) > newBlockMaxLength {
 		return "", errors.New("el recurso nuevo es demasiado grande")
 	}
 	return formatted, nil
+}
+
+// fillBody writes the attributes and then the blocks, up to depth levels.
+func fillBody(body *hclwrite.Body, attributes []NewAttribute, blocks []NewBlock, depth int) error {
+	if len(blocks) > maxNewBlocks {
+		return fmt.Errorf("un recurso nuevo admite hasta %d bloques", maxNewBlocks)
+	}
+	if len(blocks) > 0 && depth == 0 {
+		return fmt.Errorf("un recurso nuevo admite hasta %d niveles de bloques", maxNewBlockDepth)
+	}
+	if err := setAttributes(body, attributes); err != nil {
+		return err
+	}
+	for i, block := range blocks {
+		if !ValidName(block.Type) {
+			return fmt.Errorf("el bloque %q no es un identificador HCL válido", block.Type)
+		}
+		if i > 0 || len(attributes) > 0 {
+			body.AppendNewline()
+		}
+		if err := fillBody(body.AppendNewBlock(block.Type, nil).Body(), block.Attributes, block.Blocks, depth-1); err != nil {
+			return fmt.Errorf("%s: %w", block.Type, err)
+		}
+	}
+	return nil
 }
 
 func setAttributes(body *hclwrite.Body, attributes []NewAttribute) error {

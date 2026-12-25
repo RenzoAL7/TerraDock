@@ -16,6 +16,8 @@ import {
   type LucideIconNode,
 } from "lucide-react";
 import { awsIconName, type IconResource } from "../../lib/awsIcons";
+import { azureIconName } from "../../lib/azureIcons";
+import { googleIconName } from "../../lib/googleIcons";
 import { ociIconName } from "../../lib/ociIcons";
 import type { Resource } from "../../lib/types";
 import type { DeployMark } from "../deploy/useFloci";
@@ -31,7 +33,7 @@ export interface IconSpec {
   name: string;
   Icon: LucideIcon;
   /**
-   * Official AWS or OCI icon, drawn instead of `Icon` and never recolored: a URL in
+   * Official icon of the cloud, drawn instead of `Icon` and never recolored: a URL in
    * the canvas, the SVG itself in exports.
    */
   image?: string;
@@ -74,7 +76,11 @@ export function iconFor(
   resource: IconResource & Pick<Resource, "category">,
   images: Record<string, string> = {},
 ): IconSpec {
-  const official = awsIconName(resource) ?? ociIconName(resource.type);
+  const official =
+    awsIconName(resource) ??
+    ociIconName(resource.type) ??
+    azureIconName(resource.type) ??
+    googleIconName(resource.type);
   const image = official ? images[official] : undefined;
   const [name, Icon] =
     resource.type === "aws_internet_gateway"
@@ -169,7 +175,23 @@ function shape([tag, attributes, children]: LucideIconNode): string {
 }
 
 /**
- * A `<symbol>` with the icon: the official SVG as it is, or the shapes drawn with
+ * The same drawing with names of its own. AWS calls the gradient of every icon
+ * `linearGradient-1` and Google the colors of each one `cls-1`: together in
+ * one file, all would take those of a single icon.
+ */
+const withOwnNames = (svg: string, name: string) =>
+  svg
+    .replace(/(\sid=")([^"]+")/g, `$1${name}-$2`)
+    .replace(/(url\(#|href="#)/g, `$1${name}-`)
+    .replace(/(\sclass=")([^"]+)/g, (_, start: string, classes: string) =>
+      [start, classes.trim().replace(/(^|\s+)(?=\S)/g, `$1${name}-`)].join(""),
+    )
+    .replace(/<style[\s\S]*?<\/style>/g, (style) =>
+      style.replace(/\.(?=[A-Za-z_])/g, `.${name}-`),
+    );
+
+/**
+ * A `<symbol>` with the icon: the official SVG, or the shapes drawn with
  * `currentColor`, like the canvas.
  */
 export function iconSymbol({
@@ -182,7 +204,11 @@ export function iconSymbol({
     const viewBox = /viewBox="([\d. ]+)"/.exec(image)?.[1] ?? "0 0 64 64";
     return (
       `<symbol id="icon-${escapeXml(name)}" viewBox="${viewBox}">` +
-      `${image.slice(Math.max(0, image.indexOf("<svg")))}</symbol>`
+      withOwnNames(
+        image.slice(Math.max(0, image.indexOf("<svg"))),
+        escapeXml(name),
+      ) +
+      `</symbol>`
     );
   }
   return (

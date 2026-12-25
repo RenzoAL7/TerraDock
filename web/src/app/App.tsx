@@ -96,6 +96,8 @@ import type { DiskBasis } from "../features/editor/ConflictDiff";
 import { Dialog } from "../components/Dialog";
 import { download } from "../lib/download";
 import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url&no-inline";
+import azureIconsLicenseUrl from "../assets/azure/azure-icons-license.txt?url&no-inline";
+import googleIconsLicenseUrl from "../assets/google/google-cloud-icons-license.txt?url&no-inline";
 import ociIconsLicenseUrl from "../assets/oci/oci-icons-license.txt?url&no-inline";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url&no-inline";
 import editorLicensesUrl from "../features/editor/editor-licenses.txt?url&no-inline";
@@ -1785,6 +1787,14 @@ export default function App() {
               ,{" "}
               <a href={awsIconsLicenseUrl} target="_blank" rel="noreferrer">
                 iconos oficiales de AWS
+              </a>
+              ,{" "}
+              <a href={azureIconsLicenseUrl} target="_blank" rel="noreferrer">
+                iconos oficiales de Azure
+              </a>
+              ,{" "}
+              <a href={googleIconsLicenseUrl} target="_blank" rel="noreferrer">
+                iconos oficiales de Google Cloud
               </a>
               ,{" "}
               <a href={ociIconsLicenseUrl} target="_blank" rel="noreferrer">

@@ -66,13 +66,20 @@ describe("values of an argument", () => {
     expect(["t3.micro", "g4dn.xlarge", "m7i.large"].some(arm)).toBe(false);
   });
 
-  it("knows the values of other services, in AWS and in OCI", () => {
+  it("knows the values of other services and clouds", () => {
     for (const [type, line, label] of [
       ["aws_db_instance", 'instance_class = "db.t3.|"', "db.t3.micro"],
       ["aws_lambda_function", 'runtime = "python|"', "python3.13"],
       ["aws_ebs_volume", 'type = "|"', "gp3"],
       ["aws_lambda_function", 'architectures = ["|"]', "arm64"],
       ["oci_core_instance", 'shape = "VM.Standard.E5|"', "VM.Standard.E5.Flex"],
+      ["azurerm_storage_account", 'account_tier = "|"', "Premium"],
+      ["azurerm_virtual_network", 'location = "eastus|"', "eastus2"],
+      [
+        "azurerm_linux_virtual_machine",
+        'size = "Standard_B2|"',
+        "Standard_B2ats_v2",
+      ],
       ["oci_objectstorage_bucket", 'access_type = "|"', "NoPublicAccess"],
       ["oci_load_balancer_load_balancer", 'shape = "|"', "flexible"],
     ])
@@ -147,6 +154,68 @@ describe("references", () => {
   it("knows the blocks written since the last valid code", () => {
     expect(at(source("subnet_id = aws_|")).labels).toContain("aws_vpc.main");
     expect(at(source("ami = var.|")).labels).toEqual(["ami_id"]);
+  });
+});
+
+describe("Azure", () => {
+  it("says the size of each machine, and which ones are ARM", () => {
+    const sizes = at(
+      inside("azurerm_linux_virtual_machine", 'size = "Standard_|"'),
+    ).items;
+    expect(sizes.length).toBeGreaterThan(500);
+    const detail = (size: string) =>
+      sizes.find(({ label }) => label === size)!.detail;
+    expect(detail("Standard_B2ats_v2")).toBe("2 vCPU · 1 GiB");
+    expect(detail("Standard_B2pts_v2")).toBe("2 vCPU · 1 GiB · ARM");
+  });
+
+  it("offers its provider, its types and what is already declared", () => {
+    expect(at('provider "az|"').labels).toEqual(["azurerm"]);
+    expect(at('resource "azurerm_sub|" "x" {\n}').labels).toContain(
+      "azurerm_subnet",
+    );
+    const group = [resource("azurerm_resource_group.main")];
+    expect(
+      at(inside("azurerm_subnet", "resource_group_name = |"), group, true)
+        .labels[0],
+    ).toBe("azurerm_resource_group.main.name");
+  });
+});
+
+describe("Google Cloud", () => {
+  it("starts with the small machines, and says which ones are ARM", () => {
+    const { items } = at(
+      inside("google_compute_instance", 'machine_type = "|"'),
+    );
+    expect(items.length).toBeGreaterThan(400);
+    expect(items[0].label).toMatch(/^e2-/);
+    const detail = (type: string) =>
+      items.find(({ label }) => label === type)!.detail;
+    expect(detail("e2-micro")).toBe("2 vCPU · 1 GB");
+    expect(detail("c4a-standard-1")).toBe("1 vCPU · 4 GB · ARM");
+  });
+
+  it("offers zones, regions and the groups of regions of a bucket", () => {
+    const labels = (type: string, line: string) =>
+      at(inside(type, line)).labels;
+    expect(labels("google_compute_disk", 'zone = "us-central1|"')).toContain(
+      "us-central1-a",
+    );
+    const regions = labels("google_compute_address", 'region = "us-central|"');
+    expect(regions).toEqual(["us-central1"]);
+    expect(labels("google_storage_bucket", 'location = "|"')[0]).toBe("US");
+    expect(
+      labels("google_cloud_run_v2_service", 'location = "us-central|"'),
+    ).toEqual(["us-central1"]);
+  });
+
+  it("offers its provider, its types and what is already declared", () => {
+    expect(at('provider "goo|"').labels).toEqual(["google"]);
+    const network = [resource("google_compute_network.main")];
+    expect(
+      at(inside("google_compute_subnetwork", "network = |"), network, true)
+        .labels[0],
+    ).toBe("google_compute_network.main.id");
   });
 });
 

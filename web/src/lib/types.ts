@@ -134,12 +134,14 @@ export function normalizeProject(project: Project): Project {
 export type NewAttribute =
   | { name: string; value: string | number | boolean }
   | { name: string; expression: string };
-export interface NewResource {
+export interface NewBlock {
   type: string;
-  name: string;
   attributes: NewAttribute[];
   /** Nested blocks, written after the attributes. */
-  blocks?: { type: string; attributes: NewAttribute[] }[];
+  blocks?: NewBlock[];
+}
+export interface NewResource extends NewBlock {
+  name: string;
 }
 
 /** Analysis of unsaved drafts layered over the saved project (no disk write). */
@@ -186,6 +188,12 @@ export interface FlociStatus {
   emulator: EmulatorId;
   emulators: EmulatorInfo[];
   endpoint: string;
+  /** Emulators the open project needs, one per cloud. Only with Floci. */
+  clouds: { id: string; name: string; endpoint: string; reachable: boolean }[];
+  /** Terraform runs in a container without internet. */
+  isolated: boolean;
+  /** Why the project cannot run on this emulator. */
+  blocked?: string;
   reachable: boolean;
   terraform: string;
   terraformVersion: string;
@@ -200,4 +208,6 @@ export interface FlociVariable {
   description?: string;
   required: boolean;
   provided: boolean;
+  /** Value that exists in the emulator, such as its compartment. */
+  suggestion?: string;
 }
