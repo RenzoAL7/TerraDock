@@ -131,7 +131,7 @@ test("explains availability and gives every link a real destination", async ({
       const response = await request.get(new URL(href, page.url()).href);
       expect(response.ok()).toBe(true);
       expect(await response.text()).toContain('<html lang="en">');
-    } else if (/^\.\/demo\/(?:#web-app)?$/.test(href!)) {
+    } else if (/^\.\/demo\/(?:#(?:web-app|primera-red))?$/.test(href!)) {
       const response = await request.get(new URL(href!, page.url()).href);
       expect(response.ok()).toBe(true);
       expect(await response.text()).toContain("Demo interactiva");

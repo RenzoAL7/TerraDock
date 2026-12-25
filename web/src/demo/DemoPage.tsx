@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -17,6 +18,7 @@ import {
   Download,
   Ellipsis,
   FileCode2,
+  GraduationCap,
   Moon,
   Network,
   PanelLeft,
@@ -58,7 +60,9 @@ import { download } from "../lib/download";
 import type { NewResource, Property, Resource } from "../lib/types";
 import { DemoEditor, type Reveal } from "./DemoEditor";
 import { createDemoEngine } from "./engine";
-import { exampleIn, examples } from "./examples";
+import { exampleIn, openable } from "./examples";
+import { LESSON, review } from "./lesson/firstNetwork";
+import { LessonPanel } from "./lesson/LessonPanel";
 import type { Analysis, DemoRequest, DemoResponse } from "./types";
 import parserLicensesUrl from "./generated/parser-licenses.txt?url";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url";
@@ -105,6 +109,7 @@ export function DemoPage() {
     analysis: Analysis;
   } | null>(null);
   const [live, setLive] = useState<{
+    content: string;
     project: string;
     analysis: Analysis;
   } | null>(null);
@@ -112,7 +117,7 @@ export function DemoPage() {
   const [error, setError] = useState("");
 
   const [view, setView] = useState<View>(() =>
-    isWide() ? "split" : "architecture",
+    isWide() ? "split" : exampleId === LESSON.id ? "code" : "architecture",
   );
   const home = useRef<View>(view);
   if (view === "split" || view === "architecture") home.current = view;
@@ -121,7 +126,11 @@ export function DemoPage() {
     other: isWide(),
   }));
   const layout = view === "split" ? "split" : "other";
-  const sidebar = sidebars[layout];
+  // In the lesson, what it asks for takes the place of the explorer.
+  const learning = exampleId === LESSON.id;
+  const [lesson, setLesson] = useState({ open: true, step: 0 });
+  const sidebar = learning ? lesson.open : sidebars[layout];
+  const sidebarLabel = `${sidebar ? "Ocultar" : "Mostrar"} ${learning ? "lección" : "explorador"}`;
   const [split, setSplit] = useState(DIAGRAM_SHARE);
   const [codeFirst, setCodeFirst] = useState(true);
   const theme = useTheme();
@@ -186,7 +195,7 @@ export function DemoPage() {
     if (!result.analysis) return;
     const { content, analysis } = result;
     setAnswer({ content, project, analysis });
-    if (analysis.valid) setLive({ project, analysis });
+    if (analysis.valid) setLive({ content, project, analysis });
     setEngineError("");
   }, []);
   const changeCode = useCallback((next: string) => {
@@ -225,6 +234,13 @@ export function DemoPage() {
   const findings = analysis?.findings ?? [];
   const issues = diagnostics.length + findings.length;
   const resource = resources.find((r) => r.id === selected);
+  const steps = useMemo(
+    () =>
+      learning
+        ? review(live?.analysis.resources ?? [], live?.content ?? "")
+        : [],
+    [learning, live],
+  );
   const linked = resource
     ? { start: resource.line, end: declarationEnd(resource, code) }
     : null;
@@ -357,7 +373,7 @@ export function DemoPage() {
     setDialog("create");
   }, []);
   const openExample = (id: string) => {
-    const next = examples.find((example) => example.id === id)!;
+    const next = openable.find((example) => example.id === id)!;
     setDialog("");
     // The address says which one is open: reloading or sharing it keeps it.
     window.history.replaceState(null, "", `#${id}`);
@@ -371,7 +387,24 @@ export function DemoPage() {
     setCreated(null);
     setPlaceId("");
     setError("");
-    setView(home.current);
+    setLesson({ open: true, step: 0 });
+    setView(id === LESSON.id ? (isWide() ? "split" : "code") : home.current);
+  };
+  /** The blocks of a step, at the end of the file. It can be undone. */
+  const writeStep = (blocks: string) => {
+    const before = codeRef.current;
+    const kept = `${before.trimEnd()}\n\n`;
+    const after = kept + blocks;
+    changeCode(after);
+    remember({
+      kind: "text",
+      label: "escribir el paso",
+      at: Date.now(),
+      path: FILE,
+      before,
+      after,
+    });
+    setReveal({ line: kept.split("\n").length, focus: false });
   };
 
   const ready = Boolean(live);
@@ -417,7 +450,7 @@ export function DemoPage() {
           <div>
             <button onClick={() => openExample(exampleId)}>
               <RotateCcw size={14} />
-              Reiniciar ejemplo
+              {learning ? "Empezar de nuevo" : "Reiniciar ejemplo"}
             </button>
             <button onClick={() => download("terradock-demo.tf", code)}>
               <Download size={14} />
@@ -456,7 +489,8 @@ export function DemoPage() {
           query={query}
           onSelect={(id) => selectResource(id, true)}
           focus={focus}
-          resetKey={`${live.project}:${view}`}
+          // The lesson starts from nothing: all of it stays in view as it grows.
+          resetKey={`${live.project}:${view}:${learning ? resources.length : ""}`}
           project={live.project}
           created={placeId}
           onPlaced={placed}
@@ -528,10 +562,14 @@ export function DemoPage() {
       <header className="topbar">
         <button
           className="icon-button sidebar-toggle"
-          aria-label={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
-          title={sidebar ? "Ocultar explorador" : "Mostrar explorador"}
+          aria-label={sidebarLabel}
+          title={sidebarLabel}
           aria-expanded={sidebar}
-          onClick={() => setSidebars({ ...sidebars, [layout]: !sidebar })}
+          onClick={() =>
+            learning
+              ? setLesson({ ...lesson, open: !sidebar })
+              : setSidebars({ ...sidebars, [layout]: !sidebar })
+          }
         >
           <PanelLeft size={18} />
         </button>
@@ -650,9 +688,21 @@ export function DemoPage() {
         </div>
       )}
       <div
-        className={`workspace ${sidebar ? "" : "sidebar-hidden"} ${withInspector ? "with-inspector" : ""}`}
+        className={`workspace ${sidebar ? "" : "sidebar-hidden"} ${withInspector ? "with-inspector" : ""} ${learning && sidebar ? "with-lesson" : ""}`}
       >
-        {sidebar && (
+        {sidebar && learning && (
+          <LessonPanel
+            key={project}
+            steps={steps}
+            step={lesson.step}
+            onStep={(step) => setLesson({ open: true, step })}
+            errorLine={current && !valid ? diagnostics[0]?.line : undefined}
+            onWrite={writeStep}
+            onDownload={() => download("mi-primera-red.tf", code)}
+            onExamples={() => setDialog("examples")}
+          />
+        )}
+        {sidebar && !learning && (
           <Explorer
             resources={resources}
             files={[]}
@@ -666,18 +716,22 @@ export function DemoPage() {
           />
         )}
         <main className={`main-panel view-${view}`}>
-          {!valid && view !== "analysis" && view !== "deploy" && (
-            <button
-              className="syntax-banner"
-              onClick={() => setView("analysis")}
-            >
-              <TriangleAlert size={15} /> Hay errores de HCL. El diagrama
-              conserva la última versión válida.
-              <span>
-                Ver errores <ArrowUpRight size={14} />
-              </span>
-            </button>
-          )}
+          {/* The lesson says it itself, without moving the code. */}
+          {!valid &&
+            !(learning && sidebar) &&
+            view !== "analysis" &&
+            view !== "deploy" && (
+              <button
+                className="syntax-banner"
+                onClick={() => setView("analysis")}
+              >
+                <TriangleAlert size={15} /> Hay errores de HCL. El diagrama
+                conserva la última versión válida.
+                <span>
+                  Ver errores <ArrowUpRight size={14} />
+                </span>
+              </button>
+            )}
           <div
             className={`view-content ${view === "split" ? "split-content" : ""}`}
             style={
@@ -781,9 +835,13 @@ export function DemoPage() {
             Al abrir uno se descartan los cambios del actual.
           </p>
           <div className="template-list">
-            {examples.map((example) => (
+            {openable.map((example) => (
               <button key={example.id} onClick={() => openExample(example.id)}>
-                <Network size={25} />
+                {example === LESSON ? (
+                  <GraduationCap size={25} />
+                ) : (
+                  <Network size={25} />
+                )}
                 <span>
                   <strong>{example.name}</strong>
                   <small>{example.detail}</small>

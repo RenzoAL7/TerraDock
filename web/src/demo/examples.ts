@@ -1,3 +1,4 @@
+import { LESSON } from "./lesson/firstNetwork";
 import azureWeb from "./architectures/azure-web.tf?raw";
 import googleApi from "./architectures/google-api.tf?raw";
 import multicloudBackup from "./architectures/multicloud-backup.tf?raw";
@@ -199,9 +200,12 @@ resource "aws_instance" "worker" {
   },
 ];
 
+/** What the demo can open: the lesson, and the examples. */
+export const openable = [LESSON, ...examples];
+
 /**
- * The example an address asks for (/demo/#web-app), so that the landing can
- * link to each one. Without one, or with an unknown one, the first.
+ * The one an address asks for (/demo/#web-app), so that the landing can
+ * link to each one. Without one, or with an unknown one, the first example.
  */
 export const exampleIn = (hash: string) =>
-  examples.find(({ id }) => hash === `#${id}`) ?? examples[0];
+  openable.find(({ id }) => hash === `#${id}`) ?? examples[0];
