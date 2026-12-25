@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { publishedPolicy } from "./policy";
+import { isVisitCounter } from "./visits";
 import { publicDevPort } from "../../ports";
 
 test("development entry resolves the public components and fonts", async ({
@@ -35,7 +36,9 @@ test("serves only public assets without APIs, remote dependencies or browser err
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  page.on("request", (entry) => requests.push(entry.url()));
+  page.on("request", (entry) => {
+    if (!isVisitCounter(entry.url())) requests.push(entry.url());
+  });
   page.on("requestfailed", (entry) => errors.push(entry.url()));
   page.on("response", (entry) => {
     if (entry.status() >= 400) failedResponses.push(entry.url());
@@ -253,6 +256,40 @@ for (const width of [320, 390, 601, 768, 1041, 1100, 1440]) {
     }
   });
 }
+
+test("what is in a box of the diagram stays in it wherever the curtain is", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const curtain = page.locator(".curtain");
+  for (const width of [1440, 1100, 768, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const cloud of ["AWS", "Azure", "Google Cloud", "Oracle Cloud"]) {
+      await curtain.getByRole("button", { name: cloud, exact: true }).click();
+      for (const cut of ["0", "40", "55", "80", "100"]) {
+        await curtain.getByRole("slider").fill(cut);
+        await expect
+          .poll(
+            () =>
+              curtain.locator(".block").evaluateAll((blocks) =>
+                blocks.flatMap((block) => {
+                  const box = block.getBoundingClientRect();
+                  return [...block.querySelectorAll("*")]
+                    .filter((inside) => {
+                      const { left, right } = inside.getBoundingClientRect();
+                      return left < box.left || right > box.right;
+                    })
+                    .map((inside) => inside.className || inside.textContent);
+                }),
+              ),
+            { message: `${cloud}, ${width} px, ${cut}` },
+          )
+          .toEqual([]);
+      }
+    }
+  }
+});
 
 test("the curtain opens by itself, and then follows the hand and the keyboard", async ({
   page,

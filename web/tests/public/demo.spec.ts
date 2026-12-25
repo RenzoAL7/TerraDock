@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { publishedPolicy } from "./policy";
+import { isVisitCounter } from "./visits";
 
 /** The diagram shows what the code says now. */
 const ready = (page: Page) =>
@@ -35,9 +36,11 @@ test("real HCL and property edits update the diagram without sending code to a s
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  context.on("request", (request) =>
-    requests.push({ url: request.url(), method: request.method() }),
-  );
+  const counted: string[] = [];
+  context.on("request", (request) => {
+    if (isVisitCounter(request.url())) counted.push(request.postData() ?? "");
+    else requests.push({ url: request.url(), method: request.method() });
+  });
   await page.goto("/demo/");
   await ready(page);
   const editor = codeOf(page);
@@ -72,6 +75,7 @@ test("real HCL and property edits update the diagram without sending code to a s
         !new URL(request.url).pathname.startsWith("/api"),
     ),
   ).toBe(true);
+  expect(counted.join()).not.toMatch(/aws_|cidr_block|t3\./);
   expect(errors).toEqual([]);
   expect(await context.cookies()).toEqual([]);
   expect(
