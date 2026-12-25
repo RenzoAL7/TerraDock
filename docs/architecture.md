@@ -111,7 +111,13 @@ Deshacer y rehacer (`web/src/app/history.ts`) guardan una sola lista con dos tip
 
 La exportación (`exportDiagram.ts`, `rasterize.ts`) serializa ese mismo modelo de nodos, no el DOM. Comparte con el lienzo iconos, colores y textos (`diagramIcons.ts`, `cardDetail`).
 
-Los iconos de AWS (`web/src/assets/aws`) son los SVG del paquete oficial, sin modificar y con su nombre original. `web/src/lib/awsIcons.ts` dice cuál lleva cada tipo de Terraform.
+Los iconos de AWS (`web/src/assets/aws`) son los SVG del paquete oficial, sin modificar y con su nombre original. `web/src/lib/awsIcons.ts` dice cuál lleva cada tipo de Terraform. Los de OCI (`web/src/assets/oci`, `ociIcons.ts`) salen del PowerPoint oficial de Oracle, que solo los publica como formas: se convirtieron a SVG una a una, con sus trazos y colores.
+
+## Sugerencias del editor
+
+`web/src/features/editor/completion.ts` decide qué se puede escribir en una posición, sin saber nada de la interfaz: recibe el texto, el cursor y los recursos del proyecto. `hclContext.ts` averigua dónde está el cursor (bloque, argumento, comillas, lista) con un lector tolerante, porque mientras se escribe el HCL casi nunca es válido. La app las muestra con el desplegable de Monaco (`suggest.ts`) y la demo con una lista propia (`web/src/demo/useSuggestions.tsx`).
+
+Los datos son `catalog.json`, generado por `scripts/editor-catalog.mjs` a partir de los esquemas de los proveedores y de las tablas de AWS y Oracle, y `values.ts`, con las listas cerradas y las referencias habituales, escrito a mano. Las pruebas comprueban que cada nombre de `values.ts`, de las plantillas y de las explicaciones exista en el catálogo.
 
 ## Desarrollo y build
 

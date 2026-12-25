@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { Resource, ResourceEdge } from "../../lib/types";
+import { isNetworkType, isSubnetType } from "../../lib/containers";
 import { hidesValue, SENSITIVE_TEXT } from "../../lib/sensitive";
 import { laneOf, LEAF } from "./layout/geometry";
 import { gridLayout } from "./layout/grid";
@@ -14,7 +15,7 @@ export type ResourceNodeData = {
 } & Record<string, unknown>;
 export type ResourceNode = Node<ResourceNodeData>;
 export const isScope = (r: Resource) =>
-  r.block === "resource" && ["aws_vpc", "aws_subnet"].includes(r.type);
+  r.block === "resource" && (isNetworkType(r.type) || isSubnetType(r.type));
 
 /**
  * How a full layout places the nodes. "grid" is the fixed grid; "layered"
@@ -23,7 +24,7 @@ export const isScope = (r: Resource) =>
  */
 export type LayoutKind = "grid" | "layered";
 
-/** Only explicit VPC/subnet references create containment. Other links remain edges. */
+/** Only explicit network/subnet references create containment. Other links remain edges. */
 export function buildGraph(
   resources: Resource[],
   relationships: ResourceEdge[],
@@ -39,8 +40,8 @@ export function buildGraph(
       !p ||
       !isScope(p) ||
       p.id === r.id ||
-      r.type === "aws_vpc" ||
-      (r.type === "aws_subnet" && p.type !== "aws_vpc")
+      isNetworkType(r.type) ||
+      (isSubnetType(r.type) && !isNetworkType(p.type))
     )
       return undefined;
     return p.id;
@@ -131,7 +132,7 @@ export const categoryNames: Record<string, string> = {
   other: "Otros",
 };
 const ACRONYMS = new Set(
-  "acl acm alb api db dns ebs ec2 ecr ecs efs eip eks elb iam ip kms lb nat rds s3 sns sqs ssm vpc vpn waf".split(
+  "acl acm alb api cpe db dhcp dns drg ebs ec2 ecr ecs efs eip eks elb iam ip kms lb nat oci rds s3 sns sqs ssm vcn vnic vpc vpn waf".split(
     " ",
   ),
 );
@@ -150,6 +151,14 @@ export function shortType(type: string) {
     aws_route: "Route",
     aws_nat_gateway: "NAT gateway",
     aws_eip: "Elastic IP",
+    oci_core_vcn: "VCN",
+    oci_core_subnet: "Subnet",
+    oci_core_instance: "Compute instance",
+    oci_containerengine_cluster: "Kubernetes cluster",
+    oci_containerengine_node_pool: "Kubernetes node pool",
+    oci_objectstorage_bucket: "Object Storage bucket",
+    oci_mysql_mysql_db_system: "MySQL DB system",
+    oci_psql_db_system: "PostgreSQL DB system",
     variable: "Variable",
     local: "Valor local",
     output: "Salida",
@@ -158,7 +167,9 @@ export function shortType(type: string) {
   };
   if (Object.hasOwn(names, type)) return names[type];
   const words = type
-    .replace(/^aws_/, "")
+    .replace(/^aws_|^oci_(?:core_)?/, "")
+    // The service and the thing share the name: load_balancer_load_balancer.
+    .replace(/^(\w+?)_\1(?=_|$)/, "$1")
     .split("_")
     .map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word))
     .join(" ");
@@ -201,6 +212,8 @@ const detailProperties: Partial<Record<Resource["block"], string[]>> = {
 export function cardDetail(r: Resource): string {
   const names = detailProperties[r.block] ?? [
     "instance_type",
+    "shape",
+    "db_workload",
     "engine",
     "bucket_prefix",
     "internal",
@@ -235,12 +248,16 @@ export function repeatMark(
   };
 }
 
-/** VPC/subnet meta line: CIDR on the left; zone or child count on the right. */
+/** Network/subnet meta line: CIDR on the left; zone or child count on the right. */
 export function scopeMeta(r: Resource, childCount: number): [string, string] {
-  const cidr = r.properties.find((p) => p.name === "cidr_block"),
-    az = r.properties.find((p) => p.name === "availability_zone");
+  const find = (...names: string[]) =>
+    r.properties.find((p) => names.includes(p.name));
+  const cidr = find("cidr_block", "cidr_blocks"),
+    az = find("availability_zone", "availability_domain");
+  const addresses = String(cidr?.value ?? cidr?.expression ?? "");
   return [
-    String(cidr?.value ?? cidr?.expression ?? ""),
+    // A VCN has a list of blocks: only the addresses, if they are literal.
+    addresses.startsWith('["') ? addresses.replace(/[[\]"]/g, "") : addresses,
     az
       ? String(az.value ?? az.expression)
       : `${childCount} ${childCount === 1 ? "recurso" : "recursos"}`,

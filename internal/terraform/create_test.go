@@ -200,3 +200,38 @@ func FuzzInsertResourceKeepsBytes(f *testing.F) {
 		}
 	})
 }
+
+func TestInsertResourceWithNestedBlocks(t *testing.T) {
+	spec := NewResource{Type: "oci_core_instance", Name: "web", Attributes: []NewAttribute{
+		{Name: "shape", Value: "VM.Standard.E5.Flex"},
+	}, Blocks: []NewBlock{
+		{Type: "shape_config", Attributes: []NewAttribute{{Name: "ocpus", Value: json.Number("1")}, {Name: "memory_in_gbs", Value: json.Number("8")}}},
+		{Type: "create_vnic_details", Attributes: []NewAttribute{{Name: "subnet_id", Expression: "oci_core_subnet.app.id"}}},
+	}}
+	files := map[string]string{"main.tf": "resource \"oci_core_subnet\" \"app\" {\n}\n"}
+	got, _, err := InsertResource(files, "main.tf", spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := files["main.tf"] + "\nresource \"oci_core_instance\" \"web\" {\n" +
+		"  shape = \"VM.Standard.E5.Flex\"\n\n" +
+		"  shape_config {\n    ocpus         = 1\n    memory_in_gbs = 8\n  }\n\n" +
+		"  create_vnic_details {\n    subnet_id = oci_core_subnet.app.id\n  }\n}\n"
+	if got != want {
+		t.Fatalf("unexpected content\nwant: %q\n got: %q", want, got)
+	}
+	files["main.tf"] = got
+	if r := resourceByID(t, Parse(files), "oci_core_instance.web"); r.ParentID != "oci_core_subnet.app" {
+		t.Fatalf("the instance is not inside its subnet: %q", r.ParentID)
+	}
+	for name, blocks := range map[string][]NewBlock{
+		"invalid name":       {{Type: "a b"}},
+		"repeated attribute": {{Type: "a", Attributes: []NewAttribute{{Name: "x", Value: "1"}, {Name: "x", Value: "2"}}}},
+		"injected block":     {{Type: "a", Attributes: []NewAttribute{{Name: "x", Expression: "1\n}\nresource \"a\" \"b\" {"}}}},
+		"too many":           make([]NewBlock, maxNewBlocks+1),
+	} {
+		if _, _, err := InsertResource(files, "main.tf", NewResource{Type: "oci_core_instance", Name: "other", Blocks: blocks}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

@@ -4,7 +4,7 @@ const base = new URL(process.env.PUBLIC_BASE_URL || "http://127.0.0.1:8088/");
 const get = (path) =>
   fetch(new URL(path, base), { signal: AbortSignal.timeout(15_000) });
 const assets = new Set();
-for (const pathname of ["./", "demo/"]) {
+for (const pathname of ["./", "en/", "demo/"]) {
   const pageURL = new URL(pathname, base);
   const page = await get(pageURL);
   assert.equal(page.status, 200, pathname);
@@ -15,7 +15,12 @@ for (const pathname of ["./", "demo/"]) {
   assert.equal(page.headers.get("x-content-type-options"), "nosniff");
   const html = await page.text();
   assert.match(html, /TerraDock/);
-  const references = [...html.matchAll(/(?:src|href)="([^"#]+)"/g)];
+  // The addresses of each language are pages of the site, not assets.
+  const references = [
+    ...html
+      .replace(/<link\s[^>]*rel="(?:canonical|alternate)"[^>]*>/g, "")
+      .matchAll(/(?:src|href)="([^"#]+)"/g),
+  ];
   assert.ok(references.length >= 3, "compiled JS, CSS and favicon");
   for (const [, asset] of references) {
     const url = new URL(asset, pageURL);
@@ -25,6 +30,15 @@ for (const pathname of ["./", "demo/"]) {
     assert.match(response.headers.get("cache-control") || "", /immutable/);
     assets.add(url.href);
   }
+}
+// Without the final slash, to the same page: no internal port in the address.
+for (const path of ["en", "demo"]) {
+  const response = await fetch(new URL(path, base), {
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  });
+  assert.equal(response.status, 301, path);
+  assert.equal(response.headers.get("location"), `/${path}/`);
 }
 for (const path of [
   "api",

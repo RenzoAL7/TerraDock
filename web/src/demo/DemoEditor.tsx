@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
-import type { Diagnostic } from "../lib/types";
+import type { Diagnostic, Resource } from "../lib/types";
+import { useSuggestions } from "./useSuggestions";
 
 /**
  * The words the app's editor colors (features/editor/monacoSetup.ts). The demo
@@ -69,6 +70,7 @@ export function DemoEditor({
   value,
   highlight,
   diagnostics,
+  resources,
   reveal,
   onRevealed,
   onChange,
@@ -78,6 +80,8 @@ export function DemoEditor({
   /** Lines of the resource chosen in the diagram. */
   highlight: { start: number; end: number } | null;
   diagnostics: Diagnostic[];
+  /** What the example declares, to suggest it while typing. */
+  resources: readonly Resource[];
   reveal: Reveal | null;
   onRevealed: () => void;
   onChange: (value: string) => void;
@@ -88,6 +92,7 @@ export function DemoEditor({
   const copy = useRef<HTMLPreElement>(null);
   const [current, setCurrent] = useState(0);
   const cursor = useRef(0);
+  const suggestions = useSuggestions(value, resources, field, copy, scroller);
 
   useEffect(() => {
     if (!reveal) return;
@@ -143,8 +148,15 @@ export function DemoEditor({
           id="demo-code"
           aria-label="Código Terraform del ejemplo"
           value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onSelect={({ currentTarget: { value, selectionStart } }) => {
+          {...suggestions.field}
+          onChange={(event) => {
+            onChange(event.target.value);
+            suggestions.typed((event.nativeEvent as InputEvent).inputType);
+          }}
+          onSelect={({
+            currentTarget: { value, selectionStart, selectionEnd },
+          }) => {
+            suggestions.moved(selectionStart, selectionEnd);
             const line = value.slice(0, selectionStart).split("\n").length;
             setCurrent(line);
             if (line === cursor.current) return;
@@ -154,12 +166,14 @@ export function DemoEditor({
           onBlur={() => {
             setCurrent(0);
             cursor.current = 0;
+            suggestions.close();
           }}
           spellCheck={false}
           autoCapitalize="off"
           autoComplete="off"
           autoCorrect="off"
         />
+        {suggestions.list}
       </div>
     </div>
   );

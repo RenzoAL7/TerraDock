@@ -12,6 +12,7 @@ import {
   buildResource,
   candidates,
   referenceExpression,
+  referencesOf,
   suggestName,
   templates,
 } from "../src/features/create/templates";
@@ -1086,15 +1087,11 @@ test("cada plantilla de la paleta produce un recurso válido en el servidor", as
   const revision = current.files.find((f) => f.path === "main.tf")!.revision;
   for (const template of templates) {
     const references: Record<string, string> = {};
-    for (const attr of template.attributes)
-      if ("reference" in attr) {
-        const target = candidates(current.resources, attr.reference.type)[0];
-        if (target)
-          references[attr.name] = referenceExpression(
-            target,
-            attr.reference.attribute,
-          );
-      }
+    for (const reference of referencesOf(template)) {
+      const target = candidates(current.resources, reference.type)[0];
+      if (target)
+        references[reference.key] = referenceExpression(target, reference);
+    }
     const resource = buildResource(
       template,
       suggestName(template, current.resources),

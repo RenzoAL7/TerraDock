@@ -11,7 +11,7 @@ La demo es la ventana de la app: mismas vistas, mismo diagrama y mismo inspector
 3. En **Arquitectura**, elige la instancia `payments-api` y cambia `instance_type` en el inspector. El cambio se escribe en el código. Arriba, una frase dice qué es una instancia; **Saber más** explica sus propiedades y sus conexiones.
 4. **Crear recurso** añade un bloque al final de `main.tf`, con las referencias que elijas. **Deshacer** (o ⌘/Ctrl + Z) lo quita.
 5. Mueve recursos y líneas, y vuelve a colocarlos con **Ordenar**.
-6. En **⋯ → Ejemplos** (o en el nombre del proyecto) hay otros dos: dos subredes, y la aplicación web con la que se abre la app.
+6. En **⋯ → Ejemplos** (o en el nombre del proyecto) hay otros siete: dos subredes, una red en Oracle Cloud, la aplicación web con la que se abre la app, una API sin servidores y tres multicloud (AWS y Oracle Cloud). La dirección dice cuál está abierto: `/demo/#multicloud-web` se puede compartir.
 7. Prueba un error de sintaxis: el diagrama conserva la última versión válida y **Análisis** dice qué corregir. Sin errores, muestra qué [buenas prácticas](good-practices.md) cumple el código y cómo lograr las demás.
 8. **Descargar .tf** guarda el contenido como `terradock-demo.tf`. **Reiniciar ejemplo** lo restaura. Recargar la página descarta los cambios.
 
@@ -19,7 +19,7 @@ En móvil se ve una vista cada vez. Todos los controles admiten teclado; el prim
 
 ## Diferencias con la app
 
-- El editor es un campo de texto con colores (`DemoEditor.tsx`), no Monaco: pesa mucho menos y no exige permitir estilos en línea en la política del sitio. No tiene buscador propio; sirve el del navegador.
+- El editor es un campo de texto con colores (`DemoEditor.tsx`), no Monaco: pesa mucho menos y no exige permitir estilos en línea en la política del sitio. No tiene buscador propio; sirve el del navegador. Las sugerencias son las mismas que en la app (`features/editor/completion.ts`), en una lista propia (`useSuggestions.tsx`) que se descarga al entrar en el editor.
 - No exporta el diagrama: la política pública no permite conexiones, y sin ellas no se pueden leer las fuentes que el archivo lleva dentro.
 - **Emulador** explica qué hace la app y enlaza la descarga. La demo no ejecuta Terraform.
 - No hay carpetas, guardado, conflictos ni búsqueda con ⌘K.
@@ -28,7 +28,7 @@ El resto son los componentes de la app (`ArchitectureCanvas`, `Inspector`, `Expl
 
 ## Alcance
 
-- Un archivo `main.tf`, hasta 64 KiB, 1000 líneas y 60 declaraciones. Hay tres ejemplos editables; el de la aplicación web sale de `examples/web-app`, con sus archivos uno tras otro.
+- Un archivo `main.tf`, hasta 64 KiB, 1000 líneas y 60 declaraciones. Hay ocho ejemplos editables; el de la aplicación web sale de `examples/web-app`, con sus archivos uno tras otro.
 - Análisis sintáctico HCL y relaciones estáticas entre recursos. No evalúa variables, funciones, módulos, proveedores, planes ni estados.
 - Edición de literales compatibles y creación de recursos de la paleta mediante el mismo editor de la aplicación local; conserva el resto del código y sus comentarios. Las expresiones calculadas se muestran en lectura y se pueden editar como texto.
 - El contenido permanece en la memoria de la pestaña. No se usan cookies, cuentas, credenciales o APIs cloud; solo se guarda el tema claro u oscuro si lo cambias. Cloudflare cuenta las visitas, no lo que se escribe. No se ejecuta Terraform ni se crea infraestructura.

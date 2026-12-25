@@ -88,13 +88,14 @@ func Parse(files map[string]string) Analysis {
 		d := &decls[i]
 		if d.resource.ParentID != "" {
 			parent, exists := byID[d.resource.ParentID]
-			// Only managed resources can be layout containers. A VPC cannot be
-			// nested, and a subnet can only be nested in a VPC, making cycles
-			// impossible even when the source configuration is invalid.
-			if !exists || d.block.Type != "resource" || d.resource.Type == "aws_vpc" ||
+			// Only managed resources can be layout containers. A network (VPC
+			// or VCN) cannot be nested, and a subnet can only be nested in a
+			// network, making cycles impossible even when the source
+			// configuration is invalid.
+			if !exists || d.block.Type != "resource" || isNetwork(d.resource.Type) ||
 				decls[parent].block.Type != "resource" ||
-				(decls[parent].resource.Type != "aws_vpc" && decls[parent].resource.Type != "aws_subnet") ||
-				(d.resource.Type == "aws_subnet" && decls[parent].resource.Type != "aws_vpc") {
+				(!isNetwork(decls[parent].resource.Type) && !isSubnet(decls[parent].resource.Type)) ||
+				(isSubnet(d.resource.Type) && !isNetwork(decls[parent].resource.Type)) {
 				d.resource.ParentID = ""
 			}
 		}
@@ -250,11 +251,7 @@ func declarationsOf(block *hclsyntax.Block, source []byte, file string, a *Analy
 	if kind == "module" {
 		a.Diagnostics = append(a.Diagnostics, Diagnostic{"warning", fmt.Sprintf("El módulo %s se muestra sin expandir su código interno.", resourceName), file, line})
 	}
-	for _, parentAttr := range []string{"subnet_id", "vpc_id"} {
-		attr := block.Body.Attributes[parentAttr]
-		if attr == nil {
-			continue
-		}
+	for _, attr := range parentAttributes(resourceType, block.Body) {
 		if traversal, direct := attr.Expr.(*hclsyntax.ScopeTraversalExpr); direct {
 			// A variable or local value is not a layout container; keep looking.
 			if parentID := referenceID(traversal.Traversal); parentID != "" && !strings.HasPrefix(parentID, "var.") && !strings.HasPrefix(parentID, "local.") {
@@ -460,17 +457,50 @@ func resourceLabel(block *hclsyntax.Block, fallback string) string {
 			}
 		}
 	}
-	if attr := block.Body.Attributes["name"]; attr != nil {
-		if label, ok := literalValue(attr.Expr); ok {
-			if text, ok := label.(string); ok && text != "" {
-				return text
-			}
+	// Most OCI resources take their name in display_name.
+	for _, name := range []string{"name", "display_name"} {
+		if text, ok := stringAttribute(block.Body, name); ok && text != "" {
+			return text
 		}
 	}
 	return fallback
 }
 
+// isNetwork and isSubnet name the containers of the diagram.
+func isNetwork(resourceType string) bool {
+	return resourceType == "aws_vpc" || resourceType == "oci_core_vcn"
+}
+
+func isSubnet(resourceType string) bool {
+	return resourceType == "aws_subnet" || resourceType == "oci_core_subnet"
+}
+
+// parentAttributes lists what can say where a resource is, the closest
+// container first. An OCI instance says its subnet inside a nested block.
+func parentAttributes(resourceType string, body *hclsyntax.Body) []*hclsyntax.Attribute {
+	var found []*hclsyntax.Attribute
+	add := func(from *hclsyntax.Body, name string) {
+		if attr := from.Attributes[name]; attr != nil {
+			found = append(found, attr)
+		}
+	}
+	add(body, "subnet_id")
+	if resourceType == "oci_core_instance" {
+		for _, nested := range body.Blocks {
+			if nested.Type == "create_vnic_details" {
+				add(nested.Body, "subnet_id")
+			}
+		}
+	}
+	add(body, "vpc_id")
+	add(body, "vcn_id")
+	return found
+}
+
 func category(resourceType string) string {
+	if name, oci := strings.CutPrefix(resourceType, "oci_"); oci {
+		return ociCategory(name)
+	}
 	switch {
 	case strings.HasPrefix(resourceType, "aws_security_group"), strings.HasPrefix(resourceType, "aws_vpc_security_group"), strings.HasPrefix(resourceType, "aws_iam_"):
 		return "security"
@@ -487,4 +517,50 @@ func category(resourceType string) string {
 	default:
 		return "other"
 	}
+}
+
+// ociCategories: the first prefix that matches, so exceptions go first.
+var ociCategories = []struct{ prefix, category string }{
+	{"core_network_security_group", "security"},
+	{"core_security_list", "security"},
+	{"core_default_security_list", "security"},
+	{"core_volume", "storage"},
+	{"core_boot_volume", "storage"},
+	{"core_instance", "compute"},
+	{"core_image", "compute"},
+	{"core_compute_", "compute"},
+	{"core_dedicated_vm_host", "compute"},
+	{"core_cluster_network", "compute"},
+	{"core_", "network"},
+	{"dns_", "network"},
+	{"load_balancer_", "loadbalancer"},
+	{"network_load_balancer_", "loadbalancer"},
+	{"network_firewall_", "security"},
+	{"functions_", "compute"},
+	{"container_instances_", "compute"},
+	{"containerengine_", "compute"},
+	{"autoscaling_", "compute"},
+	{"objectstorage_", "storage"},
+	{"file_storage_", "storage"},
+	{"database_", "database"},
+	{"mysql_", "database"},
+	{"psql_", "database"},
+	{"nosql_", "database"},
+	{"redis_", "database"},
+	{"identity_", "security"},
+	{"kms_", "security"},
+	{"vault_", "security"},
+	{"bastion_", "security"},
+	{"waf_", "security"},
+	{"certificates_management_", "security"},
+	{"cloud_guard_", "security"},
+}
+
+func ociCategory(name string) string {
+	for _, family := range ociCategories {
+		if strings.HasPrefix(name, family.prefix) {
+			return family.category
+		}
+	}
+	return "other"
 }

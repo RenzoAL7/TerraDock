@@ -16,6 +16,7 @@ import {
   type LucideIconNode,
 } from "lucide-react";
 import { awsIconName, type IconResource } from "../../lib/awsIcons";
+import { ociIconName } from "../../lib/ociIcons";
 import type { Resource } from "../../lib/types";
 import type { DeployMark } from "../deploy/useFloci";
 
@@ -30,7 +31,7 @@ export interface IconSpec {
   name: string;
   Icon: LucideIcon;
   /**
-   * Official AWS icon, drawn instead of `Icon` and never recolored: a URL in
+   * Official AWS or OCI icon, drawn instead of `Icon` and never recolored: a URL in
    * the canvas, the SVG itself in exports.
    */
   image?: string;
@@ -73,8 +74,8 @@ export function iconFor(
   resource: IconResource & Pick<Resource, "category">,
   images: Record<string, string> = {},
 ): IconSpec {
-  const aws = awsIconName(resource);
-  const image = aws ? images[aws] : undefined;
+  const official = awsIconName(resource) ?? ociIconName(resource.type);
+  const image = official ? images[official] : undefined;
   const [name, Icon] =
     resource.type === "aws_internet_gateway"
       ? ["globe-2", Globe2]
@@ -82,7 +83,9 @@ export function iconFor(
         ? ["route", Route]
         : (icons[resource.category] ?? icons.other);
   return {
-    name: image ? `aws-${aws}` : (name as string),
+    name: image
+      ? `${resource.type.split("_", 1)[0]}-${official}`
+      : (name as string),
     Icon: Icon as LucideIcon,
     image,
     ...(palette[resource.category] ?? defaultColors),
@@ -166,7 +169,7 @@ function shape([tag, attributes, children]: LucideIconNode): string {
 }
 
 /**
- * A `<symbol>` with the icon: the AWS SVG as it is, or the shapes drawn with
+ * A `<symbol>` with the icon: the official SVG as it is, or the shapes drawn with
  * `currentColor`, like the canvas.
  */
 export function iconSymbol({

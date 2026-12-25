@@ -88,6 +88,27 @@ Chromium se instala una vez con `make e2e-install`. En Linux CI se utiliza `npx 
 
 Si Go no está en `PATH`, puedes indicar su ejecutable con `make check GO=/ruta/go/bin/go` y usar el mismo argumento en los demás objetivos. La comprobación de formato utiliza el `gofmt` de ese toolchain. Para las pruebas Go con `-race`, el entorno necesita un compilador C disponible; el runner Linux de CI lo incluye.
 
+## Actualizar las sugerencias del editor
+
+`web/src/features/editor/catalog.json` se genera; no se edita a mano. Hace falta Terraform, Node.js y red. En una carpeta vacía, con un `main.tf` que pida los dos proveedores:
+
+```hcl
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws" }
+    oci = { source = "oracle/oci" }
+  }
+}
+```
+
+```sh
+terraform init
+terraform providers schema -json > schema.json
+node /ruta/a/TerraDock/scripts/editor-catalog.mjs schema.json
+```
+
+La descarga de los proveedores ocupa cerca de 1 GB. Para añadir un tipo de recurso, inclúyelo en la lista del principio del script.
+
 ## Integración continua
 
 El workflow [CI](../.github/workflows/ci.yml) corre en pull requests, pushes a `main` y ejecuciones manuales. Usa permisos de solo lectura del repositorio y dos trabajos independientes: calidad/pruebas/build y flujos de navegador. El reporte Playwright se conserva durante siete días cuando está disponible.

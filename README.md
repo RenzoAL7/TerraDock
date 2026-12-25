@@ -65,7 +65,9 @@ TerraDock solo puede abrir la carpeta elegida y escucha solo en `127.0.0.1`. Tus
 - **Ver tu arquitectura.** Cada recurso es un nodo dentro de su VPC o subred, y sus referencias son las conexiones. Variables, locals, outputs y proveedores también aparecen.
 - **Entender lo que ves.** Al elegir un recurso, el inspector dice en una o dos frases qué es y para qué sirve. **Saber más** explica sus propiedades, por qué está conectado con otros y enlaza la documentación oficial.
 - **Editar en ambos sentidos, en tiempo real.** El código, el inspector y cualquier otro editor (VS Code, vim…) actualizan el diagrama al instante, también con cientos de recursos ([mediciones](docs/performance.md)).
-- **Crear recursos desde el diagrama** con los tipos AWS más comunes y sus atributos obligatorios.
+- **Escribir con ayuda.** El editor sugiere mientras escribes, como VS Code: al poner `t3.` se despliegan sus tamaños con CPU y memoria, y también tipos de recurso, atributos y referencias a lo que ya declaraste. `Ctrl+Espacio` abre la lista.
+- **AWS y Oracle Cloud (OCI)** con los iconos oficiales de cada servicio.
+- **Crear recursos desde el diagrama** con los tipos más comunes de AWS y OCI y sus atributos obligatorios.
 - **Un diagrama que no se descoloca.** Se ordena por capas al abrir; mientras editas, nada cambia de sitio. **Ordenar** lo reordena cuando quieras. Las líneas rodean los recursos, y puedes arrastrarlas a otro sitio.
 - **Deshacer y rehacer** lo que haces en el diagrama: mover, ordenar, crear un recurso o cambiar una propiedad (`⌘Z` y `⇧⌘Z`, o `Ctrl+Z` y `Ctrl+Y`).
 - **Encontrar todo desde el teclado.** `⌘K` (`Ctrl+K` en Windows y Linux) busca recursos, archivos y acciones; `1`–`5` cambian de vista, `N` crea un recurso y `?` abre la ayuda.
@@ -88,6 +90,7 @@ La pestaña **Emulador** ejecuta `terraform plan`, `apply` y `destroy` contra un
 | [AWS Emulator](https://github.com/aws/aws-emulator) (experimental) | Emulador oficial de AWS    | Docker y Terraform u OpenTofu                  |
 
 - El plan marca cada nodo: `+ crear`, `~ actualizar`, `± reemplazar` o `− eliminar`. «Aplicar» ejecuta exactamente el plan revisado.
+- Solo proyectos de AWS: si el código usa otra nube, como OCI, no se ejecuta.
 - Terraform trabaja sobre una **copia privada** de tus archivos, sin tus credenciales `AWS_*` reales. Tu carpeta no se modifica.
 - Editar y ver el diagrama nunca ejecutan Terraform ni contactan el emulador.
 
@@ -114,6 +117,10 @@ Más: [arquitectura](docs/architecture.md) · [desarrollo y pruebas](docs/develo
 
 ## Licencia
 
-[MIT](LICENSE), salvo los iconos de AWS: son los [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) oficiales, propiedad de Amazon Web Services y sin modificar ([origen y condiciones](web/src/assets/aws/aws-icons-license.txt)).
+[MIT](LICENSE), salvo los iconos y logos de terceros, que son de sus dueños:
+
+- **AWS:** los [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) oficiales, sin modificar ([origen y condiciones](web/src/assets/aws/aws-icons-license.txt)).
+- **OCI:** los iconos oficiales del [kit de diagramas de Oracle](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm), convertidos a SVG sin cambiar formas ni colores ([origen y condiciones](web/src/assets/oci/oci-icons-license.txt)).
+- **Sistemas operativos:** los logos de la página de descarga ([origen y condiciones](web/src/assets/os/os-logos-license.txt)).
 
 TerraDock es un proyecto independiente, sin afiliación con Amazon Web Services ni HashiCorp.

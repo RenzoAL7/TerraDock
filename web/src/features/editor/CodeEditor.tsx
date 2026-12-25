@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
-import type { Diagnostic } from "../../lib/types";
+import type { Diagnostic, Resource } from "../../lib/types";
+import { Echoes } from "./echo";
 import { minimalEdit } from "./minimalEdit";
 import { monaco } from "./monacoSetup";
 import { PendingReveal } from "./reveal";
+import { suggestFrom } from "./suggest";
 import { useTheme } from "../../app/theme";
 
 /** Apply a change from outside as one minimal, undoable edit. */
@@ -34,6 +36,7 @@ export default function CodeEditor({
   line,
   revealKey = 0,
   diagnostics,
+  resources,
   onChange,
   onSave,
   onCursor,
@@ -46,6 +49,8 @@ export default function CodeEditor({
   /** Changes whenever `line` must be revealed again, even if unchanged. */
   revealKey?: number;
   diagnostics: Diagnostic[];
+  /** What the project declares, to suggest it while typing. */
+  resources: readonly Resource[];
   onChange: (value: string) => void;
   onSave: () => void;
   /** Called when the user (not the program) moves the caret. */
@@ -55,6 +60,7 @@ export default function CodeEditor({
   readOnly?: boolean;
 }) {
   const theme = useTheme();
+  useEffect(() => suggestFrom(resources), [resources]);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(
     null,
@@ -113,6 +119,8 @@ export default function CodeEditor({
   // minimal edit, so scroll position, cursor and undo history survive.
   const valueRef = useRef(value);
   valueRef.current = value;
+  const [echoes] = useState(() => new Echoes());
+  const applying = useRef(false);
   const [pendingReveal] = useState(() => new PendingReveal());
   const revealAt = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor, target: number) => {
@@ -128,10 +136,14 @@ export default function CodeEditor({
     if (!editor || !model) return;
     const next = valueRef.current,
       current = model.getValue();
-    if (current !== next) applyEdit(editor, model, current, next);
+    if (!echoes.receive(next) && current !== next) {
+      applying.current = true;
+      applyEdit(editor, model, current, next);
+      applying.current = false;
+    }
     // A line asked for before this text arrived exists now.
     revealAt(editor, pendingReveal.take(model.getLineCount()));
-  }, [pendingReveal, revealAt]);
+  }, [echoes, pendingReveal, revealAt]);
   useEffect(syncValue, [syncValue, value]);
   // After syncing the value: a line added by the same update (a resource
   // created from the diagram) must exist before it is revealed. If it does
@@ -148,7 +160,10 @@ export default function CodeEditor({
       language="terradock-hcl"
       theme={`terradock-${theme}`}
       defaultValue={value}
-      onChange={(v) => onChange(v ?? "")}
+      onChange={(v = "") => {
+        if (!applying.current) echoes.send(v);
+        onChange(v);
+      }}
       loading={<div className="editor-loading">Abriendo editor local…</div>}
       onMount={(editor) => {
         editorRef.current = editor;
@@ -186,6 +201,14 @@ export default function CodeEditor({
         smoothScrolling: true,
         ariaLabel: `Código Terraform ${path.split("/").pop()}`,
         fixedOverflowWidgets: true,
+        // Types and sizes are written inside quotes.
+        quickSuggestions: { other: true, strings: true, comments: false },
+        wordBasedSuggestions: "off",
+        acceptSuggestionOnEnter: "smart",
+        suggest: {
+          showStatusBar: false,
+          snippetsPreventQuickSuggestions: false,
+        },
         readOnly,
       }}
     />

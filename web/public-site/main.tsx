@@ -5,10 +5,11 @@ import "../src/landing/theme.css";
 import "../src/landing/styles.css";
 import { LandingPage } from "../src/landing/LandingPage";
 import { applySiteTheme } from "../src/landing/siteTheme";
+import { pageLanguage } from "../src/landing/text";
 
 applySiteTheme();
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <LandingPage />
+    <LandingPage language={pageLanguage()} />
   </React.StrictMode>,
 );

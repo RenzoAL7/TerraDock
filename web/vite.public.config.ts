@@ -30,6 +30,9 @@ export default defineConfig({
         landing: fileURLToPath(
           new URL("./public-site/index.html", import.meta.url),
         ),
+        english: fileURLToPath(
+          new URL("./public-site/en/index.html", import.meta.url),
+        ),
         demo: fileURLToPath(
           new URL("./public-site/demo/index.html", import.meta.url),
         ),

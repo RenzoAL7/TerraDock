@@ -1,0 +1,24 @@
+Oracle Cloud Infrastructure icons
+=================================
+
+The OCI icons in TerraDock are the official ones of the OCI Architecture
+Diagram Toolkit, by Oracle and/or its affiliates. Copyright (c) 2022, Oracle
+and/or its affiliates.
+
+Source: OCI_Icons.pptx (changelog of 4/26/2024), from
+https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm
+
+Oracle publishes the toolkit "to draw custom architecture diagrams for your OCI
+implementation", which is what TerraDock draws with it. The toolkit comes with
+usage rules but without a license text: these icons are not covered by the MIT
+license of TerraDock and remain the property of Oracle.
+
+The deck holds each icon as vector shapes. The SVG files have those same shapes
+and colors, converted to the SVG format and centered in a square. Nothing was
+redrawn, recolored, rotated or stretched. Each file is named after the label the
+icon has in the deck. In the dark theme TerraDock shows them on a light tile,
+because the toolkit does not allow other colors.
+
+Oracle, Java and MySQL are registered trademarks of Oracle and/or its
+affiliates. TerraDock is an independent project: it is not affiliated with,
+sponsored or endorsed by Oracle.

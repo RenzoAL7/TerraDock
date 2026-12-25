@@ -44,7 +44,8 @@ import {
   shortType,
   type ResourceNode,
 } from "./graph";
-import { awsImages } from "../../lib/awsImages";
+import { isNetworkType } from "../../lib/containers";
+import { iconImages } from "../../lib/iconImages";
 import { iconFor, markStyle } from "./diagramIcons";
 import type { DeployMark } from "../deploy/useFloci";
 import type { ExportFormat } from "./rasterize";
@@ -105,12 +106,12 @@ export function ResourceIcon({
   resource: Parameters<typeof iconFor>[0];
   size?: number;
 }) {
-  const { Icon, image } = iconFor(resource, awsImages);
+  const { Icon, image } = iconFor(resource, iconImages);
   // Not draggable: pressing on it has to move the node, not the picture.
   if (image)
     return (
       <img
-        className="aws-icon"
+        className={`service-icon ${resource.type.startsWith("oci_") ? "oci-icon" : ""}`}
         src={image}
         alt=""
         width={size}
@@ -161,7 +162,7 @@ function ScopeCard({ data }: NodeProps<ResourceNode>) {
   const [cidr, detail] = scopeMeta(r, data.childCount);
   return (
     <div
-      className={`scope-node ${r.type === "aws_vpc" ? "vpc-scope" : "subnet-scope"} ${data.muted ? "is-muted" : ""} ${data.updated ? "is-updated" : ""}`}
+      className={`scope-node ${isNetworkType(r.type) ? "vpc-scope" : "subnet-scope"} ${data.muted ? "is-muted" : ""} ${data.updated ? "is-updated" : ""}`}
       data-testid={`node-${r.id}`}
     >
       <Handle type="target" position={Position.Top} />

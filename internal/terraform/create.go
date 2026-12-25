@@ -29,11 +29,21 @@ type NewResource struct {
 	Type       string         `json:"type"`
 	Name       string         `json:"name"`
 	Attributes []NewAttribute `json:"attributes"`
+	// Blocks go after the attributes, for the types that need one: an OCI
+	// instance says its subnet and its image in nested blocks.
+	Blocks []NewBlock `json:"blocks,omitempty"`
+}
+
+// NewBlock is a nested block of a new resource. It has no blocks of its own.
+type NewBlock struct {
+	Type       string         `json:"type"`
+	Attributes []NewAttribute `json:"attributes"`
 }
 
 const (
 	maxIdentifier     = 64
 	maxNewAttributes  = 32
+	maxNewBlocks      = 8
 	maxNewExpression  = 4096
 	newBlockMaxLength = 64 * 1024
 )
@@ -118,7 +128,7 @@ func InsertResource(files map[string]string, filename string, spec NewResource) 
 	}
 	added := body.Blocks[len(body.Blocks)-1]
 	if added.Type != "resource" || len(added.Labels) != 2 || added.Labels[0] != spec.Type || added.Labels[1] != spec.Name ||
-		len(added.Body.Blocks) != 0 || len(added.Body.Attributes) != len(spec.Attributes) || added.TypeRange.Start.Line != line {
+		len(added.Body.Blocks) != len(spec.Blocks) || len(added.Body.Attributes) != len(spec.Attributes) || added.TypeRange.Start.Line != line {
 		return "", 0, errors.New("el recurso produciría HCL inesperado")
 	}
 	return updated, line, nil
@@ -156,31 +166,52 @@ func declaredIn(files map[string]string, resourceType, name string) string {
 }
 
 func resourceBlock(spec NewResource) (string, error) {
-	if len(spec.Attributes) > maxNewAttributes {
-		return "", fmt.Errorf("un recurso nuevo admite hasta %d atributos", maxNewAttributes)
+	if len(spec.Blocks) > maxNewBlocks {
+		return "", fmt.Errorf("un recurso nuevo admite hasta %d bloques", maxNewBlocks)
 	}
 	file := hclwrite.NewEmptyFile()
 	body := file.Body().AppendNewBlock("resource", []string{spec.Type, spec.Name}).Body()
-	seen := map[string]bool{}
-	for _, attr := range spec.Attributes {
-		if !ValidName(attr.Name) {
-			return "", fmt.Errorf("el atributo %q no es un identificador HCL válido", attr.Name)
+	if err := setAttributes(body, spec.Attributes); err != nil {
+		return "", err
+	}
+	for i, block := range spec.Blocks {
+		if !ValidName(block.Type) {
+			return "", fmt.Errorf("el bloque %q no es un identificador HCL válido", block.Type)
 		}
-		if seen[attr.Name] {
-			return "", fmt.Errorf("el atributo %s está repetido", attr.Name)
+		if i > 0 || len(spec.Attributes) > 0 {
+			body.AppendNewline()
 		}
-		seen[attr.Name] = true
-		tokens, err := attributeTokens(attr)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", attr.Name, err)
+		if err := setAttributes(body.AppendNewBlock(block.Type, nil).Body(), block.Attributes); err != nil {
+			return "", fmt.Errorf("%s: %w", block.Type, err)
 		}
-		body.SetAttributeRaw(attr.Name, tokens)
 	}
 	formatted := string(hclwrite.Format(file.Bytes()))
 	if len(formatted) > newBlockMaxLength {
 		return "", errors.New("el recurso nuevo es demasiado grande")
 	}
 	return formatted, nil
+}
+
+func setAttributes(body *hclwrite.Body, attributes []NewAttribute) error {
+	if len(attributes) > maxNewAttributes {
+		return fmt.Errorf("un recurso nuevo admite hasta %d atributos", maxNewAttributes)
+	}
+	seen := map[string]bool{}
+	for _, attr := range attributes {
+		if !ValidName(attr.Name) {
+			return fmt.Errorf("el atributo %q no es un identificador HCL válido", attr.Name)
+		}
+		if seen[attr.Name] {
+			return fmt.Errorf("el atributo %s está repetido", attr.Name)
+		}
+		seen[attr.Name] = true
+		tokens, err := attributeTokens(attr)
+		if err != nil {
+			return fmt.Errorf("%s: %w", attr.Name, err)
+		}
+		body.SetAttributeRaw(attr.Name, tokens)
+	}
+	return nil
 }
 
 func attributeTokens(attr NewAttribute) (hclwrite.Tokens, error) {

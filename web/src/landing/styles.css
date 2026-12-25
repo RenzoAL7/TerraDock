@@ -63,6 +63,7 @@ main {
   min-height: 44px;
   font-size: 15px;
   font-weight: 550;
+  white-space: nowrap;
   color: var(--muted);
 }
 .landing nav a:hover {
@@ -72,6 +73,21 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.language-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.language-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 .source-link {
   display: inline-flex;
@@ -375,6 +391,200 @@ main {
   color: var(--muted);
 }
 
+/* Architectures --------------------------------------------------------- */
+.architectures-section {
+  padding-bottom: 104px;
+}
+.architectures {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+  margin-top: 44px;
+}
+.architecture-choices {
+  display: grid;
+  gap: 32px;
+}
+.architecture-choices h3 {
+  font-size: 15px;
+}
+.architecture-choices p {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.architecture-choices ul {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+.architecture-choices button {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 0;
+  border-left: 2px solid var(--line);
+  background: none;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--muted);
+  cursor: pointer;
+}
+.architecture-choices button:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+.architecture-choices button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-2);
+  font-weight: 650;
+  color: var(--text);
+}
+.architecture-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.architecture-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.architecture-heading span {
+  font-size: 14px;
+  color: var(--dim);
+}
+/* As tall as the tallest drawing, so that the text below does not jump. */
+.diagram-scroll {
+  display: grid;
+  align-items: center;
+  overflow-x: auto;
+  background: var(--bg-2);
+}
+.diagram-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.diagram {
+  display: block;
+  box-sizing: content-box;
+  width: calc(100% - 48px);
+  min-width: 720px;
+  max-width: 860px;
+  aspect-ratio: 862 / 346;
+  margin-inline: auto;
+  padding: 24px;
+  font-family: inherit;
+}
+.diagram text {
+  font-size: 13px;
+  fill: var(--muted);
+}
+.diagram rect {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.diagram .diagram-cloud rect {
+  fill: var(--surface);
+}
+.diagram .diagram-cloud text {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.diagram .diagram-subnet rect:first-child {
+  fill: color-mix(in srgb, var(--blue) 4%, var(--surface));
+  stroke: color-mix(in srgb, var(--blue) 45%, var(--surface));
+}
+.diagram .diagram-subnet text {
+  fill: var(--blue);
+}
+.diagram .diagram-piece rect:first-child,
+.diagram .diagram-person rect {
+  fill: var(--surface);
+}
+.diagram .diagram-piece text,
+.diagram .diagram-person text {
+  font-size: 13.5px;
+  font-weight: 650;
+  fill: var(--text);
+}
+.diagram .diagram-piece .diagram-service {
+  font-size: 12px;
+  font-weight: 450;
+  fill: var(--muted);
+}
+.diagram-person svg {
+  color: var(--muted);
+}
+.diagram rect.diagram-tile {
+  fill: none;
+  stroke: none;
+}
+:root[data-theme="dark"] .diagram rect.diagram-tile {
+  fill: #fcfbfa;
+}
+.diagram-link {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+.diagram-reserve {
+  stroke-dasharray: 5 4;
+}
+.diagram marker path {
+  fill: var(--dim);
+}
+.diagram .diagram-link-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+/* On its line: the background around the letters cuts it. */
+.diagram .diagram-label-over {
+  paint-order: stroke;
+  stroke: var(--bg-2);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+}
+.architecture-panel .mobile-scroll-hint {
+  margin: 0;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line-soft);
+}
+.architecture-text {
+  padding: 20px 20px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.architecture-text dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+.architecture-text dt {
+  font-weight: 650;
+}
+.architecture-text dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.architectures-note {
+  max-width: 860px;
+  margin-top: 20px;
+  font-size: 14px;
+  color: var(--dim);
+}
+
 /* Local deploy ---------------------------------------------------------- */
 .deploy-section {
   background: var(--bg-2);
@@ -455,6 +665,13 @@ main {
   align-items: center;
   gap: 9px;
   color: var(--dim);
+}
+.system-logo {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  object-fit: contain;
+  color: var(--text);
 }
 .platform-heading h3 {
   color: var(--text);
@@ -646,24 +863,13 @@ main {
 }
 
 /* Narrower windows ------------------------------------------------------ */
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .source-license {
     display: none;
   }
-  .header-inner nav {
-    gap: 18px;
-  }
-  .hero-copy {
-    gap: 24px 48px;
-  }
-  .deploy-inner {
-    gap: 40px;
-  }
-  .feature-columns {
-    gap: 48px;
-  }
 }
-@media (max-width: 860px) {
+/* The links of the header no longer fit beside the name: under it. */
+@media (max-width: 1150px) {
   .header-inner {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -677,6 +883,27 @@ main {
     margin-left: 0;
     gap: 0 20px;
   }
+}
+@media (max-width: 1100px) {
+  .hero-copy {
+    gap: 24px 48px;
+  }
+  .deploy-inner {
+    gap: 40px;
+  }
+  .feature-columns {
+    gap: 48px;
+  }
+  /* The drawing needs the whole width: the choices go above it. */
+  .architectures {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .architecture-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 860px) {
   .hero-copy,
   .deploy-inner,
   .feature-columns,
@@ -699,6 +926,9 @@ main {
   .download-section,
   .features-section {
     padding-block: 64px;
+  }
+  .architectures-section {
+    padding-bottom: 64px;
   }
   .closing {
     padding-block: 56px;
@@ -734,7 +964,9 @@ main {
   .closing p {
     font-size: 16px;
   }
-  .available-features ul {
+  .available-features ul,
+  .architecture-choices,
+  .architecture-text dl {
     grid-template-columns: minmax(0, 1fr);
   }
   .deploy-card pre {
@@ -745,9 +977,10 @@ main {
     font-size: 13px;
   }
 }
-/* The smallest phones: the repository is still linked from the footer. */
-@media (max-width: 380px) {
-  .source-link {
+/* Phones: the repository is still linked from the footer. */
+@media (max-width: 520px) {
+  .source-link,
+  .language-link svg {
     display: none;
   }
 }

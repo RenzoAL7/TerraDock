@@ -577,8 +577,8 @@ pre {
 .explorer-file {
   width: 100%;
   justify-content: flex-start;
-  gap: 9px;
-  height: 32px;
+  gap: 10px;
+  height: 36px;
   padding: 0 8px 0 10px;
   border-radius: 6px;
   text-align: left;
@@ -692,24 +692,30 @@ pre {
   border-radius: 6px;
   background: color-mix(in srgb, var(--cat) 15%, transparent);
 }
-/* Official AWS icons bring their own colors: no tinted square behind them. */
-.aws-icon {
+/* Official icons bring their own colors: no tinted square behind them. */
+.service-icon {
   display: block;
   pointer-events: none;
 }
-.resource-icon:has(.aws-icon),
-.large-resource-icon:has(.aws-icon) {
+/* Oracle draws its icons in dark ink and allows no other: a light tile. */
+:root:not([data-theme="light"]) .oci-icon {
+  padding: 2px;
+  border-radius: 5px;
+  background: #fcfbfa;
+}
+.resource-icon:has(.service-icon),
+.large-resource-icon:has(.service-icon) {
   background: none;
 }
-.resource-icon .aws-icon {
+.resource-icon .service-icon {
   width: 24px;
   height: 24px;
 }
-.large-resource-icon .aws-icon {
+.large-resource-icon .service-icon {
   width: 36px;
   height: 36px;
 }
-.scope-icon .aws-icon {
+.scope-icon .service-icon {
   width: 20px;
   height: 20px;
 }
@@ -2227,6 +2233,27 @@ pre {
 /* Create resource */
 .create-form {
   padding-top: 18px;
+}
+.create-provider {
+  display: flex;
+  gap: 6px;
+  margin: 0 24px 14px;
+}
+.create-provider button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  color: var(--muted);
+}
+.create-provider button:hover {
+  border-color: var(--dim);
+}
+.create-provider button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
 }
 .create-palette {
   display: grid;

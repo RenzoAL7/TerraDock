@@ -135,7 +135,7 @@ test("everything works under the policy the site is published with", async ({
   await expect
     .poll(() =>
       page
-        .locator(".aws-icon")
+        .locator(".service-icon")
         .evaluateAll((icons) =>
           icons.every(
             (icon) =>
@@ -416,6 +416,7 @@ test("says what it is, with its licenses and the way to the app", async ({
     "licencias del analizador",
     "licencias del ordenado del diagrama",
     "iconos oficiales de AWS",
+    "iconos oficiales de OCI",
     "licencias de fuentes",
   ]) {
     const url = await about
@@ -424,3 +425,124 @@ test("says what it is, with its licenses and the way to the app", async ({
     expect((await request.get(url)).status(), name).toBe(200);
   }
 });
+
+test("the editor suggests what can be written, under the published policy", async ({
+  page,
+}) => {
+  if (!process.env.PUBLIC_BASE_URL) {
+    const policy = await publishedPolicy();
+    await page.route("**/demo/", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "content-security-policy": policy,
+        },
+      });
+    });
+  }
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto("/demo/");
+  await ready(page);
+  await view(page, "Código");
+  const editor = codeOf(page);
+  const list = page.getByRole("listbox", { name: "Sugerencias" });
+  const option = (name: string) =>
+    list.getByRole("option", {
+      name: new RegExp(`^${name.replace(".", "\\.")}`),
+    });
+  const original = await editor.inputValue();
+  /** Leaves the caret after a text, which must be there. */
+  const caretAfter = (text: string) =>
+    editor.evaluate((field: HTMLTextAreaElement, text) => {
+      const at = field.value.indexOf(text) + text.length;
+      if (at < text.length) throw new Error(`no ${text}`);
+      field.focus();
+      field.setSelectionRange(at, at);
+    }, text);
+
+  // What is in the image of the request: "t3." opens its sizes downwards.
+  await caretAfter('instance_type = "t3.micro');
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.type(".");
+  await expect(list.getByRole("option")).toHaveCount(7);
+  await expect(option("t3.micro")).toContainText("2 vCPU · 1 GiB");
+  await expect(option("t3.nano")).toHaveAttribute("aria-selected", "true");
+  const line = (await page.locator(".demo-line.is-current").boundingBox())!;
+  const box = (await list.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/demo-t3.png` });
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(editor).toHaveValue(original.replace("t3.micro", "t3.small"));
+  await expect(node(page, "aws_instance.api")).toHaveCount(0);
+
+  // Escape closes it, and the mouse chooses too.
+  await page.keyboard.press("Control+Space");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(list).toBeHidden();
+  await page.keyboard.type("l");
+  await expect(option("t3.small")).toBeVisible();
+  await option("t3.small").click();
+  await expect(editor).toHaveValue(original.replace("t3.micro", "t3.small"));
+  await expect(editor).toBeFocused();
+
+  // A new block, whose arguments come one after the other.
+  await caretAfter(await editor.inputValue());
+  await page.keyboard.type('\nresource "aws_sub');
+  await option("aws_subnet").first().click();
+  await page.keyboard.type(' "otra" {\n  vpc');
+  await page.keyboard.press("Tab");
+  await expect(option("aws_vpc.main.id")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("\n}\n");
+  await expect(editor).toHaveValue(
+    /resource "aws_subnet" "otra" \{\n {2}vpc_id = aws_vpc\.main\.id\n\}\n$/,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("the address says which example is open", async ({ page }) => {
+  const title = page.getByRole("heading", { level: 1 });
+  await page.goto("/demo/#multicloud-backup");
+  await ready(page);
+  await expect(title).toHaveText("multicloud-backup");
+  // Both clouds in the same diagram, joined by a reference.
+  await view(page, "Arquitectura");
+  await expect(node(page, "aws_lambda_function.copy")).toBeVisible();
+  await expect(node(page, "oci_objectstorage_bucket.copies")).toBeVisible();
+
+  await openExample(page, /^API sin servidores/);
+  await expect(page).toHaveURL(/#serverless-api$/);
+  await page.reload();
+  await ready(page);
+  await expect(title).toHaveText("serverless-api");
+
+  await page.goto("/demo/#no-existe");
+  await page.reload();
+  await expect(title).toHaveText("payments-api");
+});
+
+for (const id of ["multicloud-web", "multicloud-database"]) {
+  test(`the example ${id} has no errors`, async ({ page }) => {
+    await page.goto(`/demo/#${id}`);
+    await ready(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(id);
+    await view(page, "Arquitectura");
+    await expect(node(page, "aws_vpc.main")).toBeVisible();
+    await expect(node(page, "oci_core_vcn.main")).toBeVisible();
+    await expect(page.getByText("Hay errores de HCL.")).toHaveCount(0);
+  });
+}

@@ -58,11 +58,12 @@ import { download } from "../lib/download";
 import type { NewResource, Property, Resource } from "../lib/types";
 import { DemoEditor, type Reveal } from "./DemoEditor";
 import { createDemoEngine } from "./engine";
-import { examples } from "./examples";
+import { exampleIn, examples } from "./examples";
 import type { Analysis, DemoRequest, DemoResponse } from "./types";
 import parserLicensesUrl from "./generated/parser-licenses.txt?url";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url";
 import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url";
+import ociIconsLicenseUrl from "../assets/oci/oci-icons-license.txt?url";
 import fontLicensesUrl from "../landing/font-licenses.txt?url";
 
 const FILE = "main.tf";
@@ -86,11 +87,12 @@ const message = (reason: unknown, fallback: string) =>
  * diagram, inspector and dialogs, with one file kept in memory and no server.
  */
 export function DemoPage() {
-  const [exampleId, setExampleId] = useState(examples[0].id);
+  const [first] = useState(() => exampleIn(window.location.hash));
+  const [exampleId, setExampleId] = useState(first.id);
   // Counts the examples opened: opening one again starts over.
   const [round, setRound] = useState(0);
   const project = `${exampleId}:${round}`;
-  const [code, setCode] = useState(examples[0].content);
+  const [code, setCode] = useState(first.content);
   const codeRef = useRef(code);
   const engine = useRef<ReturnType<typeof createDemoEngine> | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -356,6 +358,8 @@ export function DemoPage() {
   const openExample = (id: string) => {
     const next = examples.find((example) => example.id === id)!;
     setDialog("");
+    // The address says which one is open: reloading or sharing it keeps it.
+    window.history.replaceState(null, "", `#${id}`);
     setExampleId(id);
     setRound((n) => n + 1);
     changeCode(next.content);
@@ -425,6 +429,7 @@ export function DemoPage() {
           value={code}
           highlight={linked}
           diagnostics={current ? diagnostics : []}
+          resources={resources}
           reveal={reveal}
           onRevealed={revealed}
           onChange={changeCode}
@@ -810,7 +815,8 @@ export function DemoPage() {
               <a href={layoutLicensesUrl}>
                 licencias del ordenado del diagrama
               </a>
-              , <a href={awsIconsLicenseUrl}>iconos oficiales de AWS</a> y{" "}
+              , <a href={awsIconsLicenseUrl}>iconos oficiales de AWS</a>,{" "}
+              <a href={ociIconsLicenseUrl}>iconos oficiales de OCI</a> y{" "}
               <a href={fontLicensesUrl}>licencias de fuentes</a>.
             </p>
           </div>
