@@ -279,7 +279,9 @@ function File({ project }: { project: Project }) {
 const Piece = ({ block: { icon, name, service, value } }: { block: Block }) => (
   <div className="block-piece">
     {/* A new image for each icon: the old one must not wait on screen. */}
-    <img key={icon} src={iconImages[icon]} alt="" />
+    <div className="block-icon">
+      <img key={icon} src={iconImages[icon]} alt="" />
+    </div>
     <p>
       <strong>{name}</strong>
       <span>{service}</span>

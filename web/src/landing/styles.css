@@ -284,6 +284,8 @@ main {
 }
 .layer-diagram {
   --right: 408px;
+  /* What there is to the right of the network. */
+  --beside: calc(var(--right) + var(--between));
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--right);
   align-content: center;
@@ -292,7 +294,8 @@ main {
   background: radial-gradient(var(--dot) 1px, transparent 1.2px) 0 0 / 24px 24px
     var(--bg-2);
 }
-/* Where each block starts, to know when the curtain reaches it. */
+/* How far each block is from both sides of the stage, to know when the curtain
+   reaches it and how much room is left in it. */
 .block {
   --piece: 88px;
   position: relative;
@@ -302,16 +305,19 @@ main {
 }
 .block-network {
   --start: var(--pad);
+  --end: calc(var(--beside) + var(--pad));
   padding: 14px var(--pad) var(--pad);
 }
 .block-subnet {
   --start: calc(2 * var(--pad));
+  --end: calc(var(--beside) + 2 * var(--pad));
   margin-top: 12px;
   padding: 14px var(--pad) var(--pad);
 }
 .block-server {
   --piece: 168px;
   --start: calc(3 * var(--pad));
+  --end: calc(var(--beside) + 3 * var(--pad));
   margin-top: 12px;
   padding: 14px var(--pad);
 }
@@ -319,6 +325,7 @@ main {
 .block-linked {
   --piece: 88px;
   --start: calc(100cqi - var(--right) - var(--pad));
+  --end: var(--pad);
   padding: 14px var(--pad);
 }
 .block-alone {
@@ -335,30 +342,39 @@ main {
   color: var(--dim);
 }
 .layer-diagram .block {
+  --fill: var(--surface);
   border-color: var(--line-strong);
-  background: var(--surface);
+  background: var(--fill);
 }
 .layer-diagram .block-network {
-  background: color-mix(in srgb, var(--text) 3%, var(--surface));
+  --fill: color-mix(in srgb, var(--text) 3%, var(--surface));
 }
 .layer-diagram .block-subnet {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--surface));
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  --fill: color-mix(in srgb, var(--accent) 6%, var(--surface));
 }
-/* The curtain pushes each piece ahead of it until there is no room. */
+/* The curtain pushes each piece ahead of it until there is no room; 10px are
+   for the borders of the three boxes. */
 .block-piece {
   display: flex;
+  width: max-content;
   align-items: center;
   min-height: var(--piece);
   gap: 14px;
-  translate: max(
+  translate: clamp(
     0px,
-    var(--cut) * 1cqi - var(--start) - var(--pad) + var(--ahead)
+    var(--cut) * 1cqi - var(--start) - var(--pad) + var(--ahead),
+    100cqi - var(--start) - var(--end) - 2 * var(--pad) - 10px - 100%
   );
-  /* What is moved is painted apart: the icon needs its box behind to blend. */
-  background: inherit;
+}
+/* What is moved is painted apart: an icon that blends needs its box behind it.
+   Only behind the icon: a wider background would show out of the box. */
+.block-icon {
+  flex: none;
+  background: var(--fill);
 }
 .block-piece img {
+  display: block;
   width: 40px;
   height: 40px;
 }
@@ -1146,6 +1162,7 @@ main {
     --ahead: 22px;
   }
   .layer-diagram {
+    --beside: 0px;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--between);
   }

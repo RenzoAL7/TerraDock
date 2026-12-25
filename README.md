@@ -18,15 +18,7 @@ Abre la [demo interactiva](https://terradock.renzoaguilar.dev/demo/). Sin instal
 
 ### Opción 2: descargarlo para usar tus archivos
 
-**En macOS, con [Homebrew](https://brew.sh/es/)** es un solo comando:
-
-```sh
-brew install RenzoAL7/tap/terradock
-```
-
-Después, ejecuta `terradock` desde la carpeta de tus archivos `.tf`. Para actualizarlo, `brew upgrade RenzoAL7/tap/terradock`.
-
-**En cualquier sistema**, descarga un único archivo, sin instalador ni dependencias:
+Es un único archivo, sin instalador ni dependencias:
 
 | Sistema | Procesador                        | Descarga                                                                                                                      |
 | ------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +41,7 @@ curl -L https://github.com/RenzoAL7/TerraDock/releases/latest/download/terradock
 
 Cambia `darwin_arm64` por tu sistema. La primera vez, macOS puede bloquearlo por no estar firmado (`xattr -d com.apple.quarantine terradock`, no hace falta si usaste `curl`), y Windows puede mostrar SmartScreen (**Más información** → **Ejecutar de todas formas**).
 
-Opciones, desde la carpeta donde lo descomprimiste (con Homebrew escribe `terradock`; en Windows, `.\terradock.exe`):
+Opciones, desde la carpeta donde lo descomprimiste (en Windows, `.\terradock.exe`):
 
 ```sh
 ./terradock ./infra              # Abrir ese proyecto al arrancar
@@ -112,7 +104,7 @@ make test      # Pruebas Go y frontend
 make e2e       # Flujos de navegador (antes, una vez: make e2e-install)
 ```
 
-Para publicar una versión, crea y sube una etiqueta `vX.Y.Z`: el workflow **Binarios** compila los 6 archivos y crea el release. Homebrew se actualiza a mano por ahora y winget está pendiente ([cómo hacerlo](docs/package-managers.md)). La [portada](https://terradock.renzoaguilar.dev) y la demo se construyen con `make public-build` y se despliegan desde `main` ([despliegue público](docs/public-deployment.md)).
+Para publicar una versión, crea y sube una etiqueta `vX.Y.Z`: el workflow **Binarios** compila los 6 archivos y crea el release. winget está pendiente ([cómo hacerlo](docs/package-managers.md)). La [portada](https://terradock.renzoaguilar.dev) y la demo se construyen con `make public-build` y se despliegan desde `main` ([despliegue público](docs/public-deployment.md)).
 
 Más: [arquitectura](docs/architecture.md) · [desarrollo y pruebas](docs/development.md) · [límites](docs/limitations.md) · [rendimiento](docs/performance.md) · [roadmap](docs/roadmap.md) · [cómo contribuir](CONTRIBUTING.md)
 

@@ -56,46 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --title "TerraDock $GITHUB_REF_NAME" --generate-notes --verify-tag
 
-  # Los dos trabajos siguientes están desactivados: solo corren si existen las
-  # variables PUBLISH_HOMEBREW o PUBLISH_WINGET con valor "true".
+  # Desactivado: solo corre si existe la variable PUBLISH_WINGET con valor "true".
   # Qué hay que crear antes: docs/package-managers.md
-  homebrew:
-    name: Actualizar Homebrew
-    needs: release
-    if: vars.PUBLISH_HOMEBREW == 'true' && !contains(github.ref_name, '-')
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-      - name: Clonar el tap
-        uses: actions/checkout@v7
-        with:
-          repository: RenzoAL7/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          path: tap
-      - name: Generar la fórmula
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "$GITHUB_REF_NAME" --pattern checksums.txt --dir "$RUNNER_TEMP"
-          node scripts/package-managers.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/checksums.txt" "$RUNNER_TEMP/packages"
-          mkdir -p tap/Formula
-          cp "$RUNNER_TEMP/packages/homebrew/Formula/terradock.rb" tap/Formula/
-          git -C tap config user.name "github-actions[bot]"
-          git -C tap config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C tap add Formula/terradock.rb
-          git -C tap diff --cached --quiet || git -C tap commit -q -m "terradock ${GITHUB_REF_NAME#v}"
-      - name: Probar la fórmula antes de publicarla
-        run: |
-          brew tap RenzoAL7/tap "$PWD/tap"
-          brew install RenzoAL7/tap/terradock
-          brew test RenzoAL7/tap/terradock
-      - name: Publicar en el tap
-        run: git -C tap push origin HEAD:main
-
   winget:
     name: Proponer la versión a winget
     needs: release

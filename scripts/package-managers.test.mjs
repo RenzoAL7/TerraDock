@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  HOMEBREW_ARCHIVES,
   WINGET_ARCHIVES,
   generate,
-  homebrewFormula,
   parseChecksums,
   parseVersion,
   wingetManifests,
@@ -33,9 +31,9 @@ test("acepta solo versiones estables", () => {
     assert.throws(() => parseVersion(bad), /Versión no válida/);
 });
 
-test("exige una suma válida por cada archivo publicado", () => {
+test("exige una suma válida por cada archivo de Windows", () => {
   assert.equal(sums.size, 6);
-  for (const name of [...HOMEBREW_ARCHIVES, ...WINGET_ARCHIVES]) {
+  for (const name of WINGET_ARCHIVES) {
     const without = checksums
       .split("\n")
       .filter((line) => !line.endsWith(name))
@@ -44,25 +42,6 @@ test("exige una suma válida por cada archivo publicado", () => {
   }
   assert.throws(() => parseChecksums(checksums + checksums), /repetido/);
   assert.throws(() => parseChecksums("<html>404</html>"), /Línea no válida/);
-});
-
-test("la fórmula une cada plataforma con su archivo y su suma", () => {
-  const formula = homebrewFormula("0.3.0", sums);
-  const found = [
-    ...formula.matchAll(
-      /on_(arm|intel) do\n\s+url "([^"]+)"\n\s+sha256 "([a-f0-9]{64})"/g,
-    ),
-  ].map(([, cpu, url, sha256]) => [cpu, url, sha256]);
-  assert.deepEqual(
-    found,
-    HOMEBREW_ARCHIVES.map((name) => [
-      name.includes("arm64") ? "arm" : "intel",
-      download + name,
-      sums.get(name),
-    ]),
-  );
-  assert.ok(formula.indexOf("darwin_amd64") < formula.indexOf("on_linux"));
-  assert.ok(formula.indexOf("on_linux") < formula.indexOf("linux_arm64"));
 });
 
 test("winget recibe los tres manifiestos en su ruta", () => {
@@ -104,11 +83,7 @@ test("escribe los archivos en la carpeta indicada", () => {
     const input = join(dir, "checksums.txt");
     writeFileSync(input, checksums);
     const paths = generate("v0.3.0", input, join(dir, "out"));
-    assert.equal(paths.length, 4);
-    assert.equal(
-      readFileSync(join(dir, "out/homebrew/Formula/terradock.rb"), "utf8"),
-      homebrewFormula("0.3.0", sums),
-    );
+    assert.equal(paths.length, 3);
     for (const path of paths) readFileSync(join(dir, "out", path));
   } finally {
     rmSync(dir, { recursive: true, force: true });
