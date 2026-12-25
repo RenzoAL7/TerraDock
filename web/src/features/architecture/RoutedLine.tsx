@@ -41,6 +41,7 @@ export function RoutedLine({ id, data, style }: EdgeProps) {
     over: (points: Point[]) => boolean;
   } | null>(null);
   const points = moving ?? (data?.points as Point[] | undefined) ?? [];
+  const over = data?.over as Point[] | undefined;
   const start = (event: PointerEvent<SVGGElement>) => {
     const index = Number((event.target as SVGElement).dataset.stretch);
     if (event.button !== 0 || !event.isPrimary || !points[index + 1]) return;
@@ -82,7 +83,7 @@ export function RoutedLine({ id, data, style }: EdgeProps) {
     <>
       <BaseEdge
         id={id}
-        path={routePath(points)}
+        path={routePath(points, moving ? [] : over)}
         style={style}
         interactionWidth={0}
       />

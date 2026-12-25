@@ -2,6 +2,7 @@ import type { ResourceNode } from "../graph";
 import {
   bottomUp,
   childrenByParent,
+  CONTENT,
   fitFrame,
   isVpc,
   laneOf,
@@ -33,7 +34,7 @@ export function gridLayout(nodes: ResourceNode[]): ResourceNode[] {
       : 0;
     const columns = vpc ? 2 : 1;
     const height =
-      72 +
+      82 +
       Math.ceil(groups.length / 2) * (groupHeight + 24) +
       Math.ceil(leaves.length / columns) * 116 +
       16;
@@ -54,9 +55,9 @@ export function gridLayout(nodes: ResourceNode[]): ResourceNode[] {
       ? Math.max(...groups.map((g) => measure(g).height)) + 24
       : 0;
     groups.forEach((g, i) =>
-      place(g, 22 + (i % 2) * 302, 68 + Math.floor(i / 2) * rowHeight),
+      place(g, 22 + (i % 2) * 302, CONTENT.y + Math.floor(i / 2) * rowHeight),
     );
-    const start = 68 + Math.ceil(groups.length / 2) * rowHeight;
+    const start = CONTENT.y + Math.ceil(groups.length / 2) * rowHeight;
     const columns = isVpc(node) ? 2 : 1;
     leaves.forEach((leaf, i) =>
       place(

@@ -1,7 +1,7 @@
 import type { Edge } from "@xyflow/react";
 import type { ResourceNode } from "../graph";
-import { absoluteBoxes, type Box, type Point } from "./geometry";
-import { inside, grow, simplify } from "./route";
+import { absoluteBoxes, simplify, type Box, type Point } from "./geometry";
+import { inside, grow } from "./route";
 
 /**
  * The shape a person gave to a line. A line is a chain of horizontal and

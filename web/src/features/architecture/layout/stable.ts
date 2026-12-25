@@ -15,6 +15,7 @@ import {
   type Rect,
   type Size,
 } from "./geometry";
+import { CLOUD_PAD, cloudOf, frameOf, type Cloud } from "./clouds";
 import { layeredLayout } from "./layered";
 
 /** Where a node was when it disappeared, to put it back if it returns. */
@@ -87,6 +88,8 @@ export function placeUpdate(
  * - Each container fits the frame of its children. If it grows, only the
  *   siblings it now overlaps are pushed (down, or right if they were to its
  *   right), and so on up the containers.
+ * - At the top level, a new node stays with its cloud: its outline never
+ *   takes in what belongs to another one.
  *
  * `remembered` collects the places of removed nodes; the caller keeps it
  * between updates. Calling it twice with the same input gives the same
@@ -179,6 +182,9 @@ export function stabilize(
       } else pending.push(kid);
     }
     pushApart(rects, grown);
+    // Containers belong to one cloud; only the top level may have several.
+    const clouds =
+      container === undefined ? new Clouds(kids, rects) : undefined;
     // Built only when something has to be placed.
     let taken: Occupied | undefined;
     const origin = container === undefined ? ROOT : CONTENT;
@@ -197,11 +203,20 @@ export function stabilize(
           ? back.position
           : besideNeighbor(kid, container, rects, neighbors, nextById);
       taken ??= new Occupied(rects.values());
-      const spot = findSlot(own, taken, origin, maxRight, anchor);
+      const spot = findSlot(
+        own,
+        taken,
+        clouds?.origin(kid) ?? origin,
+        maxRight,
+        anchor ?? clouds?.anchor(kid),
+        clouds && ((rect) => clouds.allows(kid, rect)),
+      );
       const rect = { ...spot, ...own };
       rects.set(kid.id, rect);
       taken.add(rect);
+      clouds?.add(kid, rect);
     }
+    clouds?.pushApart(grown.length > 0 || pending.length > 0);
     for (const [id, r] of rects) position.set(id, { x: r.x, y: r.y });
     if (parent) size.set(parent.id, fitFrame(parent, rects.values()));
   }
@@ -301,7 +316,150 @@ function span(rect: Rect, margin: number): [number, number, number, number] {
   ];
 }
 
+/**
+ * The clouds of the top level while nodes are placed in it. What is in no
+ * cloud (variables, outputs, modules) counts one by one.
+ */
+class Clouds {
+  private readonly cloud = new Map<string, Cloud | undefined>();
+  /** Outlines before anything new was placed. */
+  private readonly before: Map<Cloud, Rect>;
+  /** The outlines now, and what is in none. */
+  private now: Map<Cloud, Rect>;
+  private readonly loose: Rect[] = [];
+
+  constructor(
+    kids: ResourceNode[],
+    private readonly rects: Map<string, Rect>,
+  ) {
+    for (const kid of kids) this.cloud.set(kid.id, cloudOf(kid.data.resource));
+    this.before = this.now = this.frames();
+    for (const [id, rect] of rects)
+      if (!this.cloud.get(id)) this.loose.push(rect);
+  }
+
+  private frames(): Map<Cloud, Rect> {
+    const inside = new Map<Cloud, Rect[]>();
+    for (const [id, rect] of this.rects) {
+      const cloud = this.cloud.get(id);
+      if (!cloud) continue;
+      const list = inside.get(cloud);
+      if (list) list.push(rect);
+      else inside.set(cloud, [rect]);
+    }
+    return new Map([...inside].map(([cloud, list]) => [cloud, frameOf(list)]));
+  }
+
+  /** A node was placed. */
+  add(node: ResourceNode, rect: Rect) {
+    const cloud = this.cloud.get(node.id);
+    if (!cloud) this.loose.push(rect);
+    else this.now = new Map(this.now).set(cloud, this.grown(cloud, rect));
+  }
+
+  /** The outline of a cloud with one more node inside. */
+  private grown(cloud: Cloud, rect: Rect): Rect {
+    const own = this.now.get(cloud),
+      frame = frameOf([rect]);
+    if (!own) return frame;
+    const x = Math.min(own.x, frame.x),
+      y = Math.min(own.y, frame.y);
+    return {
+      x,
+      y,
+      width: Math.max(own.x + own.width, frame.x + frame.width) - x,
+      height: Math.max(own.y + own.height, frame.y + frame.height) - y,
+    };
+  }
+
+  /** Whether each outline would still hold only what is its own. */
+  allows(node: ResourceNode, rect: Rect): boolean {
+    const cloud = this.cloud.get(node.id);
+    const old = cloud && this.now.get(cloud);
+    const frame = cloud ? this.grown(cloud, rect) : rect;
+    if (old && same(old, frame)) return true;
+    for (const [other, r] of this.now)
+      if (other !== cloud && overlaps(frame, r, 0)) return false;
+    return !cloud || !this.loose.some((r) => overlaps(frame, r, 0));
+  }
+
+  /** Where the reading order starts: inside the node's own cloud. */
+  origin(node: ResourceNode): Point | undefined {
+    const cloud = this.cloud.get(node.id);
+    const own = cloud && this.now.get(cloud);
+    return own && { x: own.x + CLOUD_PAD.side, y: own.y + CLOUD_PAD.top };
+  }
+
+  /** The first node of a cloud starts beside the rest, never among them. */
+  anchor(node: ResourceNode): Point | undefined {
+    const cloud = this.cloud.get(node.id);
+    if (!cloud || this.now.has(cloud) || !this.rects.size) return undefined;
+    const all = [...this.now.values(), ...this.loose];
+    return {
+      x: Math.max(...all.map((r) => r.x + r.width)) + CLOUD_PAD.side + GAP.x,
+      y: Math.min(...all.map((r) => r.y)) + CLOUD_PAD.top,
+    };
+  }
+
+  /**
+   * An outline that grew pushes what it now takes in: right if it was
+   * entirely to its right before, down otherwise. A cloud moves as a whole.
+   */
+  pushApart(changed: boolean) {
+    if (!changed) return;
+    for (let guard = 0; guard < 64; guard++) {
+      const frames = this.frames();
+      const hit = this.firstHit(frames);
+      if (!hit) return;
+      const { frame, old, ids, rect } = hit;
+      const move =
+        rect.x >= (old ?? frame).x + (old ?? frame).width - 1
+          ? { x: frame.x + frame.width + GAP.x - rect.x, y: 0 }
+          : { x: 0, y: frame.y + frame.height + GAP.y - rect.y };
+      for (const id of ids) {
+        const r = this.rects.get(id)!;
+        r.x += move.x;
+        r.y += move.y;
+      }
+    }
+  }
+
+  private firstHit(frames: Map<Cloud, Rect>) {
+    for (const [cloud, frame] of frames) {
+      const old = this.before.get(cloud);
+      if (old && same(old, frame)) continue;
+      for (const [other, rect] of frames)
+        if (
+          other !== cloud &&
+          overlaps(frame, rect, 0) &&
+          // Two that somebody left on top of each other stay like that.
+          !(old && overlaps(old, this.before.get(other) ?? rect, 0))
+        )
+          return {
+            frame,
+            old,
+            rect,
+            ids: [...this.rects.keys()].filter(
+              (id) => this.cloud.get(id) === other,
+            ),
+          };
+      for (const [id, rect] of this.rects)
+        if (
+          !this.cloud.get(id) &&
+          overlaps(frame, rect, 0) &&
+          !(old && overlaps(old, rect, 0))
+        )
+          return { frame, old, rect, ids: [id] };
+    }
+    return undefined;
+  }
+}
+const same = (a: Rect, b: Rect) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
 const RINGS = 24;
+/** Cells tried in reading order before giving up on `allowed`. */
+const CELLS = 600;
 /**
  * The cells around an anchor, ring by ring: in each ring below before
  * above, then the closest first. The same for every search, so it is
@@ -327,7 +485,8 @@ const ringCells: [number, number][][] = Array.from(
 
 /**
  * A free place for a box of `size`: around `anchor` (closest rings first,
- * below before above), or else the first free cell in reading order.
+ * below before above), or else the first free cell in reading order. A place
+ * that is not `allowed` is only taken when there is no other.
  */
 function findSlot(
   size: Size,
@@ -335,6 +494,7 @@ function findSlot(
   origin: Point,
   maxRight: number,
   anchor?: Point,
+  allowed: (rect: Rect) => boolean = () => true,
 ): Point {
   const stepX = size.width + GAP.x,
     stepY = size.height + GAP.y;
@@ -352,18 +512,19 @@ function findSlot(
       for (const [i, j] of cells) {
         const x = start.x + i * stepX,
           y = start.y + j * stepY;
-        if (fits(x, y)) return { x, y };
+        if (fits(x, y) && allowed({ x, y, ...size })) return { x, y };
       }
   }
   const right = Number.isFinite(maxRight)
     ? maxRight
     : Math.max(origin.x + size.width, taken.right);
   const columns = Math.max(1, Math.floor((right - origin.x + GAP.x) / stepX));
-  const key = `${size.width}x${size.height}:${columns}`;
-  for (let cell = taken.resume.get(key) ?? 0; ; cell++) {
+  const key = `${size.width}x${size.height}:${columns}:${origin.x},${origin.y}`;
+  const first = taken.resume.get(key) ?? 0;
+  for (let cell = first; ; cell++) {
     const x = origin.x + (cell % columns) * stepX,
       y = origin.y + Math.floor(cell / columns) * stepY;
-    if (fits(x, y)) {
+    if (fits(x, y) && (cell > first + CELLS || allowed({ x, y, ...size }))) {
       taken.resume.set(key, cell + 1);
       return { x, y };
     }

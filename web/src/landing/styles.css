@@ -38,6 +38,14 @@ main {
   font-size: 19px;
   color: var(--muted);
 }
+.section-heading .lesson-link {
+  margin-top: 8px;
+}
+.lesson-link a {
+  color: var(--accent-text, var(--accent));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 /* The dotted canvas of the app. */
 .canvas {
   background-image: radial-gradient(var(--dot) 1px, transparent 1.2px);
@@ -347,6 +355,8 @@ main {
     0px,
     var(--cut) * 1cqi - var(--start) - var(--pad) + var(--ahead)
   );
+  /* What is moved is painted apart: the icon needs its box behind to blend. */
+  background: inherit;
 }
 .block-piece img {
   width: 40px;
@@ -358,12 +368,11 @@ main {
   width: 52px;
   height: 52px;
 }
-/* Oracle draws its icons in dark ink and allows no other: a light tile under
-   them in the dark theme. */
-:root[data-theme="dark"] .block-piece img[src*="OCI_"] {
-  padding: 3px;
-  border-radius: 6px;
-  background: #fcfbfa;
+/* Oracle only publishes its icons in dark ink: the dark theme swaps light and
+   dark and keeps the hues, like the diagram of the app. */
+:root[data-theme="dark"] :is(.block-piece, .icon-tile) img[src*="OCI_"] {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: lighten;
 }
 .block-piece strong,
 .block-piece span,
@@ -458,11 +467,6 @@ main {
   display: block;
   width: 40px;
   height: 40px;
-}
-:root[data-theme="dark"] .icon-tile img[src*="OCI_"] {
-  padding: 3px;
-  border-radius: 6px;
-  background: #fcfbfa;
 }
 .syntax-string {
   color: var(--ok);
@@ -886,12 +890,10 @@ main {
 .diagram-person svg {
   color: var(--muted);
 }
-.diagram rect.diagram-tile {
-  fill: none;
-  stroke: none;
-}
-:root[data-theme="dark"] .diagram rect.diagram-tile {
-  fill: #fcfbfa;
+/* The filter of the drawing: Safari has no filter functions inside an SVG. */
+:root[data-theme="dark"] .diagram .diagram-oci {
+  filter: url("#oci-dark");
+  mix-blend-mode: lighten;
 }
 .diagram-link {
   fill: none;

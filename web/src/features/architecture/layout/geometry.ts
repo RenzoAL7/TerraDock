@@ -27,7 +27,7 @@ export interface Rect extends Point, Size {}
 
 export const LEAF: Size = { width: 214, height: 96 };
 /** Where children start inside a VPC or subnet (below its heading). */
-export const CONTENT: Point = { x: 24, y: 68 };
+export const CONTENT: Point = { x: 24, y: 78 };
 /** Where top-level nodes start. */
 export const ROOT: Point = { x: 20, y: 30 };
 export const PAD = { right: 22, bottom: 20 };
@@ -148,4 +148,23 @@ export function absoluteBoxes(nodes: ResourceNode[]): Box[] {
       LEAF.height,
     ),
   }));
+}
+
+/** Drops repeated points and the ones in the middle of a straight run. */
+export function simplify(points: Point[]): Point[] {
+  const out: Point[] = [];
+  for (const p of points) {
+    const last = out.at(-1),
+      before = out.at(-2);
+    if (last && last.x === p.x && last.y === p.y) continue;
+    if (
+      last &&
+      before &&
+      ((before.x === last.x && last.x === p.x) ||
+        (before.y === last.y && last.y === p.y))
+    )
+      out.pop();
+    out.push(p);
+  }
+  return out;
 }

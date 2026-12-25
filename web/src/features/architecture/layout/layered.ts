@@ -1,6 +1,7 @@
 import { Graph, layout } from "@dagrejs/dagre";
 import type { Edge } from "@xyflow/react";
 import type { ResourceNode } from "../graph";
+import { CLOUD_PAD, cloudOf } from "./clouds";
 import {
   bottomUp,
   childrenByParent,
@@ -23,6 +24,10 @@ const NODE_SEP = GAP.x;
 const LEFT_LANES = [1, 2, 3];
 const RIGHT_LANE = 4;
 const LANE_SEP = 48;
+/** Space between rows of disconnected parts. */
+const ROW_SEP = 40;
+/** Space between the outlines of two clouds: lines go through it. */
+const CLOUD_SEP: Point = { x: 56, y: 48 };
 /** Width/height ratio the packed rows of disconnected parts aim for. */
 const ASPECT = 1.6;
 
@@ -292,15 +297,16 @@ function layoutParts(
 /**
  * Packs parts in centered rows from `origin`, largest first, in rows about
  * ASPECT times wider than tall and at least `minWidth` wide. Parts much lower
- * than a row go under it, not at its side. Returns the right edge used.
+ * than a row go under it, not at its side. Returns the right and bottom
+ * edges used.
  */
 function pack(
   parts: Part[],
   origin: Point,
   out: Map<string, Point>,
   minWidth = 0,
-): number {
-  if (!parts.length) return origin.x;
+): Point {
+  if (!parts.length) return origin;
   const sorted = [...parts].sort(
     (a, b) =>
       b.ids.length - a.ids.length ||
@@ -308,7 +314,7 @@ function pack(
       byText(a.ids[0], b.ids[0]),
   );
   const area = sorted.reduce(
-    (sum, p) => sum + (p.width + GAP.x) * (p.height + GAP.y),
+    (sum, p) => sum + (p.width + GAP.x) * (p.height + ROW_SEP),
     0,
   );
   const limit = Math.max(
@@ -344,18 +350,89 @@ function pack(
         out.set(node, { x: Math.round(x + p.x), y: Math.round(top + p.y) });
       x += part.width + GAP.x;
     }
-    y += height + GAP.y;
+    y += height + ROW_SEP;
   }
-  return origin.x + width;
+  return { x: origin.x + width, y: y - ROW_SEP };
+}
+
+/**
+ * The top level, one group per cloud with room for its outline, and another
+ * for what is in none (modules, other providers). The ones that others refer
+ * to go first, side by side or one below the other, whichever is closer to
+ * ASPECT. Returns the right edge.
+ */
+function packClouds(
+  kids: ResourceNode[],
+  sizes: Map<string, Size>,
+  pairs: [string, string][],
+  origin: Point,
+  out: Map<string, Point>,
+): number {
+  const groups = new Map<string, string[]>();
+  for (const { id, data } of kids) {
+    const cloud = cloudOf(data.resource) ?? "";
+    const list = groups.get(cloud);
+    if (list) list.push(id);
+    else groups.set(cloud, [id]);
+  }
+  const parts = [...groups].map(([cloud, ids]): Part => {
+    const own = new Set(ids);
+    const positions = new Map<string, Point>();
+    const pad = cloud ? CLOUD_PAD : { top: 0, side: 0, bottom: 0 };
+    const { x, y } = pack(
+      layoutParts(
+        ids,
+        sizes,
+        pairs.filter(([a, b]) => own.has(a) && own.has(b)),
+      ),
+      { x: pad.side, y: pad.top },
+      positions,
+    );
+    return { ids, positions, width: x + pad.side, height: y + pad.bottom };
+  });
+  const partOf = new Map(parts.flatMap((p) => p.ids.map((id) => [id, p])));
+  const referred = new Map(parts.map((p) => [p, 0]));
+  for (const [a, b] of pairs) {
+    const from = partOf.get(a)!,
+      to = partOf.get(b)!;
+    if (from === to) continue;
+    referred.set(from, referred.get(from)! + 1);
+    referred.set(to, referred.get(to)! - 1);
+  }
+  parts.sort(
+    (a, b) =>
+      referred.get(b)! - referred.get(a)! ||
+      b.ids.length - a.ids.length ||
+      byText(a.ids[0], b.ids[0]),
+  );
+  const total = (sizes: number[], gap: number) =>
+    sizes.reduce((sum, size) => sum + size + gap, -gap);
+  const widths = parts.map((p) => p.width),
+    heights = parts.map((p) => p.height);
+  const off = (width: number, height: number) =>
+    Math.abs(Math.log(width / height / ASPECT));
+  // The columns of variables, already placed, count as well.
+  const beside =
+    off(origin.x + total(widths, CLOUD_SEP.x), Math.max(...heights)) <=
+    off(origin.x + Math.max(...widths), total(heights, CLOUD_SEP.y));
+  let { x, y } = origin,
+    right = origin.x;
+  for (const { positions, width, height } of parts) {
+    for (const [id, p] of positions) out.set(id, { x: x + p.x, y: y + p.y });
+    right = Math.max(right, x + width);
+    if (beside) x += width + CLOUD_SEP.x;
+    else y += height + CLOUD_SEP.y;
+  }
+  return right;
 }
 
 /**
  * Layered layout: references run top to bottom inside each container. The
  * containers are laid out from the innermost (subnets) to the top level,
  * each as a single box for its parent; dagre's compound mode is not used.
- * At the top level, providers, variables and locals keep their own columns
- * on the left and outputs on the right, ordered by where their neighbors
- * are. Rows are centered, with equal nodes on both sides, so a diagram reads
+ * At the top level each cloud has its own area; providers, variables and
+ * locals keep their own columns on the left and outputs on the right, ordered
+ * by where their neighbors are. Rows are centered, with equal nodes on both sides, so a diagram reads
  * the same way left and right. The input order does not change the result.
  */
 export function layeredLayout(
@@ -381,11 +458,6 @@ export function layeredLayout(
     const pairs = (lifted.get(container) ?? []).filter(
       ([a, b]) => ids.has(a) && ids.has(b),
     );
-    const parts = layoutParts(
-      kids.map((n) => n.id),
-      kidSizes,
-      pairs,
-    );
     if (container === undefined) {
       const lanes = nodes.filter(isLane);
       const left = LEFT_LANES.filter((lane) =>
@@ -395,12 +467,16 @@ export function layeredLayout(
         x: ROOT.x + left.length * (LEAF.width + LANE_SEP),
         y: ROOT.y,
       };
-      const right = pack(parts, start, positions);
+      const right = packClouds(kids, kidSizes, pairs, start, positions);
       placeLanes(lanes, left, right, edges, positions, sizes, byId);
     } else {
       const node = byId.get(container)!;
       pack(
-        parts,
+        layoutParts(
+          kids.map((n) => n.id),
+          kidSizes,
+          pairs,
+        ),
         CONTENT,
         positions,
         minSize(node).width - CONTENT.x - PAD.right,

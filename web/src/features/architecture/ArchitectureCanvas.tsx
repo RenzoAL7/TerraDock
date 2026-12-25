@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -18,7 +19,10 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
+  ViewportPortal,
+  getViewportForBounds,
   type Edge,
+  type InternalNode,
   type NodeChange,
   type NodeProps,
 } from "@xyflow/react";
@@ -50,7 +54,9 @@ import { iconFor, markStyle } from "./diagramIcons";
 import type { DeployMark } from "../deploy/useFloci";
 import type { ExportFormat } from "./rasterize";
 import { download } from "../../lib/download";
+import { cloudFrames } from "./layout/clouds";
 import { createRouter } from "./layout/route";
+import { bridges } from "./layout/tracks";
 import {
   cardsOf,
   runsOverCard,
@@ -188,9 +194,17 @@ const nodeTypes = { resource: ResourceCard, scope: ScopeCard };
 const edgeTypes = { routed: RoutedLine };
 /** Room for the controls over the canvas; a small diagram is not blown up. */
 const FIT = {
-  padding: { top: "60px", bottom: "72px", x: "28px" },
+  padding: { top: "76px", bottom: "72px", x: "28px" },
   maxZoom: 1.1,
 } as const;
+const MIN_ZOOM = 0.25;
+/** Where a node is on the diagram, once it has a size. */
+const boxOf = (node?: InternalNode) =>
+  node && {
+    ...node.internals.positionAbsolute,
+    width: node.measured.width ?? 214,
+    height: node.measured.height ?? 96,
+  };
 /** Smaller diagrams fit on screen, so a map of them adds nothing. */
 const MAP_FROM = 40;
 interface Props {
@@ -284,6 +298,7 @@ function Graph({
     getZoom,
     getViewport,
     setViewport,
+    getNodesBounds,
     setCenter,
     getNodes,
     getEdges,
@@ -417,21 +432,22 @@ function Graph({
   // visible. `focus.n` changes on every request, including repeated ones.
   const focusN = focus?.n ?? 0,
     focusId = focus?.id ?? "";
+  const centerOn = useCallback(
+    (id: string) => {
+      const box = boxOf(getInternalNode(id));
+      if (box)
+        void setCenter(box.x + box.width / 2, box.y + box.height / 2, {
+          zoom: Math.max(getZoom(), 0.75),
+          duration: 250,
+        });
+    },
+    [getInternalNode, getZoom, setCenter],
+  );
   useEffect(() => {
     if (!focusId) return;
-    const timer = window.setTimeout(() => {
-      const node = getInternalNode(focusId);
-      if (!node) return;
-      const { x, y } = node.internals.positionAbsolute;
-      const width = node.measured.width ?? 214,
-        height = node.measured.height ?? 96;
-      void setCenter(x + width / 2, y + height / 2, {
-        zoom: Math.max(getZoom(), 0.75),
-        duration: 250,
-      });
-    }, 60);
+    const timer = window.setTimeout(() => centerOn(focusId), 60);
     return () => clearTimeout(timer);
-  }, [focusN, focusId, getInternalNode, getZoom, setCenter]);
+  }, [focusN, focusId, centerOn]);
   // Choosing a node opens the inspector over the right of the canvas: bring
   // the node back if it was left underneath.
   useEffect(() => {
@@ -620,23 +636,35 @@ function Graph({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `places` has all that a route uses
     [places, bends],
   );
+  const clouds = useMemo(
+    () => cloudFrames(nodes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a region is the detail of a provider's card
+    [places, resources],
+  );
   // A line that did not change is the same object: React Flow skips it.
   const drawn = useRef(new Map<string, { edge: Edge; line: Edge }>());
   const drawnEdges = useMemo(() => {
+    const over = bridges(
+      routes,
+      new Map(edges.map((edge) => [edge.id, edge.source])),
+    );
     const next = new Map<string, { edge: Edge; line: Edge }>();
     for (const edge of edges) {
       const points = routes.get(edge.id) ?? [];
+      const above = over.get(edge.id);
       const old = drawn.current.get(edge.id);
       next.set(
         edge.id,
-        old?.edge === edge && old.line.data?.points === points
+        old?.edge === edge &&
+          old.line.data?.points === points &&
+          JSON.stringify(old.line.data?.over) === JSON.stringify(above)
           ? old
           : {
               edge,
               line: {
                 ...edge,
                 selectable: false,
-                data: { ...edge.data, points },
+                data: { ...edge.data, points, over: above },
               },
             },
       );
@@ -654,12 +682,33 @@ function Graph({
       lines: bends,
     };
   }, [projectKey, nodes, bends]);
+  // All of it in view; or, if it is too large for that and the chosen
+  // resource would be left out, that one.
+  const showAll = useEffectEvent(() => {
+    const chosen = boxOf(getInternalNode(selected));
+    const { clientWidth, clientHeight } = surface.current!;
+    const { x, y, zoom } = getViewportForBounds(
+      getNodesBounds(nodes),
+      clientWidth,
+      clientHeight,
+      MIN_ZOOM,
+      FIT.maxZoom,
+      FIT.padding,
+    );
+    if (
+      chosen &&
+      (chosen.x * zoom + x < 0 ||
+        chosen.y * zoom + y < 0 ||
+        (chosen.x + chosen.width) * zoom + x > clientWidth ||
+        (chosen.y + chosen.height) * zoom + y > clientHeight)
+    )
+      centerOn(selected);
+    else void fitView({ ...FIT, duration: 250 });
+  });
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void fitView({ ...FIT, duration: 250 });
-    }, 160);
+    const timer = window.setTimeout(() => showAll(), 160);
     return () => clearTimeout(timer);
-  }, [resetKey, fitView]);
+  }, [resetKey]);
   return (
     <div
       ref={surface}
@@ -689,7 +738,7 @@ function Graph({
           // Stacking comes from buildGraph(), also for selected nodes.
           zIndexMode="manual"
           onlyRenderVisibleElements={resources.length > 150}
-          minZoom={0.25}
+          minZoom={MIN_ZOOM}
           maxZoom={1.75}
           nodesConnectable={false}
           deleteKeyCode={null}
@@ -701,6 +750,25 @@ function Graph({
             size={1.2}
             variant={BackgroundVariant.Dots}
           />
+          <ViewportPortal>
+            {clouds.map(({ cloud, name, region, x, y, width, height }) => (
+              <div
+                key={cloud}
+                className={`cloud-frame cloud-${cloud}`}
+                data-testid={`cloud-${cloud}`}
+                style={{
+                  transform: `translate(${x}px, ${y}px)`,
+                  width,
+                  height,
+                }}
+              >
+                <span className="cloud-name">
+                  <strong>{name}</strong>
+                  {region && <span>{region}</span>}
+                </span>
+              </div>
+            ))}
+          </ViewportPortal>
           {resources.length > MAP_FROM && (
             <MiniMap
               style={{ width: 118, height: 80 }}

@@ -16,8 +16,15 @@ import {
   shortType,
   type ResourceNodeData,
 } from "./graph";
+import {
+  CLOUD_TAG,
+  cloudFrames,
+  type Cloud,
+  type CloudFrame,
+} from "./layout/clouds";
 import { absoluteBoxes, type Box, type Point } from "./layout/geometry";
 import { routeEdges, routePath } from "./layout/route";
+import { bridges } from "./layout/tracks";
 
 /** What the band at the top of an export says about the view and its scope. */
 export interface ExportCaption {
@@ -202,16 +209,55 @@ function scope({ node, x, y, width, height }: Box, icons: Icons): string {
   );
 }
 
-function edgePath(edge: Edge, points: Point[] | undefined): string {
+/** Outline and name of each cloud; the canvas takes its own from the theme. */
+const cloudColors: Record<Cloud, string> = {
+  aws: "#232f3e",
+  azure: "#0f6cbd",
+  google: "#1a73e8",
+  oci: "#c74634",
+};
+
+function cloud({ cloud, name, region, x, y, width, height }: CloudFrame) {
+  const color = cloudColors[cloud];
+  const tag = textWidth(name, 11.5) + 20;
+  const right = x + tag,
+    bottom = y + CLOUD_TAG;
+  return (
+    `<g data-cloud="${cloud}">` +
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" rx="12" fill="${color}" fill-opacity="0.02" stroke="${color}" stroke-width="1.5"/>` +
+    `<path d="M${n(x)} ${n(bottom)}V${n(y + 12)}Q${n(x)} ${n(y)} ${n(x + 12)} ${n(y)}H${n(right)}V${n(bottom - 8)}Q${n(right)} ${n(bottom)} ${n(right - 8)} ${n(bottom)}Z" fill="${color}"/>` +
+    text(
+      x + 10,
+      y + 16.5,
+      name,
+      `font-family="${SANS}" font-size="11.5" font-weight="700" fill="#ffffff"`,
+    ) +
+    (region
+      ? text(
+          right + 10,
+          y + 16.5,
+          region,
+          `font-family="${MONO}" font-size="10" fill="#6c7e91"`,
+        )
+      : "") +
+    `</g>`
+  );
+}
+
+function edgePath(
+  edge: Edge,
+  points: Point[] | undefined,
+  over: Point[] | undefined,
+): string {
   if (!points) return "";
   const style = edge.style ?? {};
-  const stroke = String(style.stroke ?? "#a0b4c7");
+  const stroke = String(style.stroke ?? "#a9b8c6");
   const width = Number(style.strokeWidth) > 0 ? Number(style.strokeWidth) : 1.2;
-  const opacity = Number(style.opacity ?? 0.65);
+  const opacity = Number(style.opacity ?? 1);
   return (
-    `<path data-edge="${esc(edge.id)}" d="${esc(routePath(points))}" fill="none" ` +
+    `<path data-edge="${esc(edge.id)}" d="${esc(routePath(points, over))}" fill="none" ` +
     `stroke="${esc(stroke)}" stroke-width="${n(width)}" ` +
-    `stroke-opacity="${n(Number.isFinite(opacity) ? opacity : 0.65)}"/>`
+    `stroke-opacity="${n(Number.isFinite(opacity) ? opacity : 1)}"/>`
   );
 }
 
@@ -285,11 +331,20 @@ export function diagramToSvg({
     nodes,
     edges.filter((edge) => !shown(edge)),
   );
+  for (const edge of edges) {
+    const points = shown(edge);
+    if (points) routes.set(edge.id, points);
+  }
+  const over = bridges(
+    routes,
+    new Map(edges.map((edge) => [edge.id, edge.source])),
+  );
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
     maxY = -Infinity;
-  for (const box of all) {
+  const clouds = cloudFrames(nodes, all);
+  for (const box of [...all, ...clouds]) {
     minX = Math.min(minX, box.x);
     minY = Math.min(minY, box.y);
     maxX = Math.max(maxX, box.x + box.width);
@@ -301,12 +356,12 @@ export function diagramToSvg({
   const top = minY - MARGIN - BAND;
   const height = maxY - top + MARGIN;
   const icons: Icons = { used: new Map(), images: iconSvgs };
-  // Containers first, then references, then cards on top, like the canvas.
+  // Clouds and containers first, then references, then cards on top, like the canvas.
   const scopes = all
     .filter((b) => b.node.type === "scope")
     .map((b) => scope(b, icons));
   const paths = edges
-    .map((edge) => edgePath(edge, shown(edge) ?? routes.get(edge.id)))
+    .map((edge) => edgePath(edge, routes.get(edge.id), over.get(edge.id)))
     .filter(Boolean);
   const cards = all
     .filter((b) => b.node.type !== "scope")
@@ -323,6 +378,7 @@ export function diagramToSvg({
     `<defs>${style}${symbols}</defs>` +
     `<rect x="${n(left)}" y="${n(top)}" width="${n(width)}" height="${n(height)}" fill="#f7f9fb"/>` +
     band(caption, left + MARGIN / 2, top + MARGIN / 2, width - MARGIN) +
+    `<g data-layer="clouds">${clouds.map(cloud).join("")}</g>` +
     `<g data-layer="scopes">${scopes.join("")}</g>` +
     `<g data-layer="edges">${paths.join("")}</g>` +
     `<g data-layer="cards">${cards.join("")}</g>` +
