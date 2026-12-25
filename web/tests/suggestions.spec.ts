@@ -43,6 +43,21 @@ test("the editor suggests values, arguments and references as they are typed", a
   await expect(page.locator(".view-lines")).toContainText(
     'instance_type = "t3.micro"',
   );
+
+  // Another block: the rest of the word is faded, and Tab writes it.
+  const faded = page.locator('.view-lines [class*="ghost-text"]');
+  await page.keyboard.type("\n}\nreso");
+  await expect(faded.filter({ hasText: "urce" })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(suggestions(page)).toBeVisible();
+  await page.keyboard.type("aws_vp");
+  await expect(faded.filter({ hasText: /^c$/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  // Its name is selected: writing replaces it.
+  await page.keyboard.type("main");
+  await expect(page.locator(".view-lines")).toContainText(
+    'resource "aws_vpc" "main" {',
+  );
   expect(errors).toEqual([]);
 });
 

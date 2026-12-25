@@ -37,6 +37,19 @@ monaco.editor.registerCommand(NEXT, () => {
     ?.trigger("terradock", "editor.action.triggerSuggest", { auto: true });
 });
 
+/** After the type of a new block, its name: ready to write another. */
+const NAME = "terradock.nameBlock";
+monaco.editor.registerCommand(NAME, () => {
+  const editor = monaco.editor.getEditors().find((e) => e.hasTextFocus());
+  const at = editor?.getPosition();
+  const line = at && editor?.getModel()?.getLineContent(at.lineNumber);
+  if (!line || !line.startsWith('" "nombre"', at.column - 1)) return;
+  const from = at.column + 3;
+  editor!.setSelection(
+    new monaco.Range(at.lineNumber, from, at.lineNumber, from + 6),
+  );
+});
+
 monaco.languages.registerCompletionItemProvider("terradock-hcl", {
   triggerCharacters: ['"', ".", "-", " ", "["],
   provideCompletionItems(model, position, context) {
@@ -67,7 +80,11 @@ monaco.languages.registerCompletionItemProvider("terradock-hcl", {
             : CompletionItemInsertTextRule.InsertAsSnippet,
         range,
         sortText: String(index).padStart(5, "0"),
-        command: item.more ? { id: NEXT, title: "" } : undefined,
+        command: item.more
+          ? { id: NEXT, title: "" }
+          : item.kind === "type"
+            ? { id: NAME, title: "" }
+            : undefined,
       })),
     };
   },

@@ -16,6 +16,8 @@ import "monaco-editor/features/cursorUndo/register.js";
 import "monaco-editor/features/snippet/register.js";
 // Not features/suggest: that one only has the inline suggestions.
 import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
+// The chosen suggestion, faded after the caret (`suggest.preview`).
+import "monaco-editor/features/inlineCompletions/register.js";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
