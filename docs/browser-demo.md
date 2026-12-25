@@ -36,7 +36,7 @@ El resto son los componentes de la app (`ArchitectureCanvas`, `Inspector`, `Expl
 
 ## Construcción y servicio
 
-Desde la raíz del checkout, con Go 1.25 o superior, Node.js 24 y npm:
+Desde la raíz del checkout, con Go 1.26 o superior, Node.js 24 o superior y npm:
 
 ```sh
 npm --prefix web ci

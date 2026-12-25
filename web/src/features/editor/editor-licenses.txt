@@ -3,7 +3,7 @@ license. Its icons are the Codicons font, distributed under the Creative
 Commons Attribution 4.0 International license.
 
 -----------------------------------------------------------
-monaco-editor 0.56.0 (https://github.com/microsoft/monaco-editor)
+monaco-editor 0.58.0 (https://github.com/microsoft/monaco-editor)
 -----------------------------------------------------------
 
 The MIT License (MIT)

@@ -811,6 +811,10 @@ pre {
 .is-muted {
   opacity: 0.25;
 }
+/* The surface below paints the canvas in both themes, not React Flow. */
+.react-flow {
+  --xy-background-color: transparent;
+}
 /* Nothing can be connected by hand: the dots would only be noise. */
 .react-flow__handle {
   width: 1px;

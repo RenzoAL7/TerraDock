@@ -6,7 +6,7 @@ La primera entrega cubrió los archivos locales, el build y las pruebas. La publ
 
 ## Entrada y salida independientes
 
-Desde la raíz del checkout, con Go 1.25 o superior y Node.js 24:
+Desde la raíz del checkout, con Go 1.26 o superior y Node.js 24 o superior:
 
 ```sh
 npm --prefix web ci          # Primera instalación; Node.js 24 o superior

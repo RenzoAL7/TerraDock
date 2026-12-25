@@ -95,7 +95,7 @@ Detalles de red, variables y límites de cada emulador en [compatibilidad y lím
 
 ## Para desarrolladores
 
-Necesitas Go 1.25 o superior, Node.js 24, npm y Make.
+Necesitas Go 1.26 o superior, Node.js 24 o superior, npm y Make.
 
 ```sh
 git clone https://github.com/RenzoAL7/TerraDock.git && cd TerraDock

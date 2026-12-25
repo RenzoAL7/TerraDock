@@ -2,7 +2,7 @@ TerraDock orders the diagram ("Ordenar") with dagre, which uses graphlib.
 Both are bundled in the application and distributed under the MIT license.
 
 -----------------------------------------------------------
-@dagrejs/dagre 3.1.3 (https://github.com/dagrejs/dagre)
+@dagrejs/dagre 3.1.5 (https://github.com/dagrejs/dagre)
 -----------------------------------------------------------
 
 Copyright (c) 2012-2014 Chris Pettitt
@@ -26,7 +26,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 -----------------------------------------------------------
-@dagrejs/graphlib 4.0.6 (https://github.com/dagrejs/graphlib)
+@dagrejs/graphlib 4.1.0 (https://github.com/dagrejs/graphlib)
 -----------------------------------------------------------
 
 Copyright (c) 2012-2014 Chris Pettitt

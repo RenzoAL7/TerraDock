@@ -11,6 +11,7 @@ import {
   BackgroundVariant,
   Handle,
   MiniMap,
+  NodeChangeset,
   Position,
   ReactFlow,
   ReactFlowProvider,
@@ -357,13 +358,16 @@ function Graph({
   // The app decides which node is chosen (the one in the inspector). React Flow
   // would unselect it as soon as another one is dragged.
   const changeNodes = useCallback(
-    (changes: NodeChange<ResourceNode>[]) => {
+    (changeset: NodeChangeset<ResourceNode>) => {
+      const changes = [...changeset];
       noteMoves(changes);
       onNodesChange(
-        changes.map((change) =>
-          change.type === "select" && change.id === selected
-            ? { ...change, selected: true }
-            : change,
+        new NodeChangeset(
+          changes.map((change) =>
+            change.type === "select" && change.id === selected
+              ? { ...change, selected: true }
+              : change,
+          ),
         ),
       );
     },
