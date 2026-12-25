@@ -81,7 +81,7 @@ export default function ConflictDiff({
       renderSideBySide: true,
       useInlineViewWhenSpaceIsLimited: true,
       minimap: { enabled: false },
-      fontFamily: "IBM Plex Mono, monospace",
+      fontFamily: "Geist Mono, monospace",
       fontSize: 13,
       lineHeight: 22,
       scrollBeyondLastLine: false,

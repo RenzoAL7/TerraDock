@@ -190,7 +190,7 @@ export default function CodeEditor({
       options={{
         automaticLayout: true,
         minimap: { enabled: false },
-        fontFamily: "IBM Plex Mono, monospace",
+        fontFamily: "Geist Mono, monospace",
         fontSize: 13,
         lineHeight: 22,
         padding: { top: 14, bottom: 14 },

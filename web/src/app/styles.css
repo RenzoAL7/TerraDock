@@ -14,7 +14,7 @@
 :root {
   --sans: "Manrope Variable", sans-serif;
   --display: "Bricolage Grotesque Variable", "Manrope Variable", sans-serif;
-  --mono: "IBM Plex Mono", monospace;
+  --mono: "Geist Mono", monospace;
   /* 11 is the smallest text of the interface. */
   --t-xs: 11px;
   --t-sm: 12px;

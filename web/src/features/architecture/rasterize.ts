@@ -1,6 +1,6 @@
 import manropeUrl from "@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url";
-import plexRegularUrl from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url";
-import plexMediumUrl from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2?url";
+import monoRegularUrl from "@fontsource/geist-mono/files/geist-mono-latin-400-normal.woff2?url";
+import monoMediumUrl from "@fontsource/geist-mono/files/geist-mono-latin-500-normal.woff2?url";
 import { iconSvgs } from "../../lib/iconSvgs";
 import { fileSlug } from "../../lib/download";
 import { diagramToSvg, type DiagramToSvgInput } from "./exportDiagram";
@@ -58,20 +58,20 @@ async function dataUrl(url: string): Promise<string> {
 
 let fonts: Promise<string> | null = null;
 /**
- * `@font-face` rules for Manrope and IBM Plex Mono with the fonts inlined.
+ * `@font-face` rules for Manrope and Geist Mono with the fonts inlined.
  * An SVG drawn as an image cannot load anything, so they travel inside it.
  */
 export function embeddedFontsCss(): Promise<string> {
   fonts ??= Promise.all([
     dataUrl(manropeUrl),
-    dataUrl(plexRegularUrl),
-    dataUrl(plexMediumUrl),
+    dataUrl(monoRegularUrl),
+    dataUrl(monoMediumUrl),
   ])
     .then(
       ([manrope, regular, medium]) =>
         `@font-face{font-family:'Manrope Variable';font-weight:200 800;src:url(${manrope}) format('woff2');}` +
-        `@font-face{font-family:'IBM Plex Mono';font-weight:400;src:url(${regular}) format('woff2');}` +
-        `@font-face{font-family:'IBM Plex Mono';font-weight:500 700;src:url(${medium}) format('woff2');}`,
+        `@font-face{font-family:'Geist Mono';font-weight:400;src:url(${regular}) format('woff2');}` +
+        `@font-face{font-family:'Geist Mono';font-weight:500 700;src:url(${medium}) format('woff2');}`,
     )
     .catch((error: unknown) => {
       fonts = null;
