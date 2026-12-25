@@ -96,6 +96,7 @@ import type { DiskBasis } from "../features/editor/ConflictDiff";
 import { Dialog } from "../components/Dialog";
 import { download } from "../lib/download";
 import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url&no-inline";
+import ociIconsLicenseUrl from "../assets/oci/oci-icons-license.txt?url&no-inline";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url&no-inline";
 import editorLicensesUrl from "../features/editor/editor-licenses.txt?url&no-inline";
 import fontLicensesUrl from "../landing/font-licenses.txt?url&no-inline";
@@ -1192,6 +1193,7 @@ export default function App() {
                   line={line}
                   revealKey={reveal}
                   highlight={linked}
+                  resources={live.resources}
                   diagnostics={live.diagnostics.map((d) => ({
                     ...d,
                     file: `${project.id}/${d.file}`,
@@ -1783,6 +1785,10 @@ export default function App() {
               ,{" "}
               <a href={awsIconsLicenseUrl} target="_blank" rel="noreferrer">
                 iconos oficiales de AWS
+              </a>
+              ,{" "}
+              <a href={ociIconsLicenseUrl} target="_blank" rel="noreferrer">
+                iconos oficiales de OCI
               </a>{" "}
               y{" "}
               <a href={fontLicensesUrl} target="_blank" rel="noreferrer">

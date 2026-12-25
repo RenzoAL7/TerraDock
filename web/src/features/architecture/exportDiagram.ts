@@ -1,4 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
+import { isNetworkType } from "../../lib/containers";
 import type { DeployMark } from "../deploy/useFloci";
 import {
   escapeXml as esc,
@@ -38,7 +39,7 @@ export interface DiagramToSvgInput {
   /** `@font-face` rules with data: URLs, so the file draws the same anywhere. */
   fontsCss?: string;
   /** Official AWS icons as SVG, by name; without them, generic ones. */
-  awsSvgs?: Record<string, string>;
+  iconSvgs?: Record<string, string>;
 }
 
 export interface DiagramSvg {
@@ -140,7 +141,7 @@ function card({ node, x, y, width, height }: Box, icons: Icons): string {
 
 function scope({ node, x, y, width, height }: Box, icons: Icons): string {
   const r = node.data.resource;
-  const vpc = r.type === "aws_vpc";
+  const vpc = isNetworkType(r.type);
   const icon = iconFor(r, icons.images);
   icons.used.set(icon.name, icon);
   const pad = vpc ? { x: 18, y: 16 } : { x: 14, y: 13 };
@@ -275,7 +276,7 @@ export function diagramToSvg({
   edges,
   caption,
   fontsCss,
-  awsSvgs,
+  iconSvgs,
 }: DiagramToSvgInput): DiagramSvg {
   const all = absoluteBoxes(nodes);
   // The lines as the canvas shows them, also the ones moved by hand.
@@ -299,7 +300,7 @@ export function diagramToSvg({
   const left = minX - MARGIN;
   const top = minY - MARGIN - BAND;
   const height = maxY - top + MARGIN;
-  const icons: Icons = { used: new Map(), images: awsSvgs };
+  const icons: Icons = { used: new Map(), images: iconSvgs };
   // Containers first, then references, then cards on top, like the canvas.
   const scopes = all
     .filter((b) => b.node.type === "scope")

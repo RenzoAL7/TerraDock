@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { awsSvgs } from "../../lib/awsSvgs";
+import { iconSvgs } from "../../lib/iconSvgs";
 import type { Property, Resource, ResourceEdge } from "../../lib/types";
 import { buildGraph } from "./graph";
 import { diagramToSvg, type ExportCaption } from "./exportDiagram";
@@ -306,11 +306,11 @@ describe("diagram icons", () => {
       [],
       "",
     );
-    const { svg } = diagramToSvg({ ...graph, caption, awsSvgs });
+    const { svg } = diagramToSvg({ ...graph, caption, iconSvgs });
     const ec2 = "aws-Arch_Amazon-EC2_64";
     // Inside the file, as AWS drew it: an exported SVG cannot depend on
     // TerraDock running, nor on an editor that shows pictures.
-    const file = awsSvgs["Arch_Amazon-EC2_64"];
+    const file = iconSvgs["Arch_Amazon-EC2_64"];
     expect(svg.split(file.slice(file.indexOf("<svg")))).toHaveLength(2);
     expect(svg).toContain(`<symbol id="icon-${ec2}" viewBox="0 0 80 80"><svg`);
     expect(svg).not.toContain("<image");

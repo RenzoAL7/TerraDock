@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { awsIconName, awsIconNames } from "./awsIcons";
-import { templates } from "../features/create/templates";
+import { templatesOf } from "../features/create/templates";
 
 const files = Object.keys(import.meta.glob("../assets/aws/*.svg")).map((path) =>
   path.replace(/^.*\/|\.svg$/g, ""),
@@ -59,7 +59,9 @@ describe("official AWS icons", () => {
   });
 
   it("covers what can be created from the diagram", () => {
-    const without = templates.filter((template) => !awsIconName(template));
+    const without = templatesOf.AWS.filter(
+      (template) => !awsIconName(template),
+    );
     expect(without.map((t) => t.type)).toEqual(["aws_security_group"]);
   });
 });

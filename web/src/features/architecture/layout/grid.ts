@@ -3,6 +3,7 @@ import {
   bottomUp,
   childrenByParent,
   fitFrame,
+  isVpc,
   laneOf,
   LEAF,
   type Point,
@@ -23,7 +24,7 @@ export function gridLayout(nodes: ResourceNode[]): ResourceNode[] {
     if (node.type !== "scope") return LEAF;
     const known = sizes.get(node.id);
     if (known) return known;
-    const vpc = node.data.resource.type === "aws_vpc";
+    const vpc = isVpc(node);
     const nested = children.get(node.id) ?? [];
     const groups = nested.filter((n) => n.type === "scope"),
       leaves = nested.filter((n) => n.type !== "scope");
@@ -56,7 +57,7 @@ export function gridLayout(nodes: ResourceNode[]): ResourceNode[] {
       place(g, 22 + (i % 2) * 302, 68 + Math.floor(i / 2) * rowHeight),
     );
     const start = 68 + Math.ceil(groups.length / 2) * rowHeight;
-    const columns = node.data.resource.type === "aws_vpc" ? 2 : 1;
+    const columns = isVpc(node) ? 2 : 1;
     leaves.forEach((leaf, i) =>
       place(
         leaf,

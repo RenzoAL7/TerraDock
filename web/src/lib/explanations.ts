@@ -23,6 +23,19 @@ const registry = (page: string) => ({
   label: ENGLISH,
   href: `https://registry.terraform.io/providers/hashicorp/aws/latest/docs${page}`,
 });
+const oracle = (page: string) => ({
+  label: "Oracle Cloud",
+  href: `https://docs.oracle.com/es-ww/iaas/${page}`,
+});
+const ociRegistry = (page: string) => ({
+  label: ENGLISH,
+  href: `https://registry.terraform.io/providers/oracle/oci/latest/docs${page}`,
+});
+/** The same argument means the same in almost every OCI type. */
+const compartment_id =
+  "El compartimento donde se crea: la carpeta con la que Oracle Cloud agrupa recursos y permisos.";
+const display_name =
+  "El nombre que ves en la consola. Puede repetirse y cambiarse.";
 const language = (page: string) => ({
   label: ENGLISH,
   href: `https://developer.hashicorp.com/terraform/language/${page}`,
@@ -141,6 +154,8 @@ export const resourceExplanations: Record<string, Explanation> = {
         "Por dónde empieza el código. En Python o Node.js, index.handler es la función handler del archivo index.",
       filename:
         "El paquete con el código, que Terraform toma de tu equipo para subirlo a AWS.",
+      environment:
+        "Datos que el código lee al ejecutarse, como el nombre de la tabla o del bucket que usa.",
     },
     docs: [
       aws("lambda/latest/dg/welcome.html"),
@@ -217,6 +232,414 @@ export const resourceExplanations: Record<string, Explanation> = {
         "elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html",
       ),
       registry("/resources/lb"),
+    ],
+  },
+  aws_apigatewayv2_api: {
+    summary:
+      "La entrada de una API: una dirección web que recibe peticiones y las pasa a tu código.",
+    properties: {
+      name: "El nombre de la API en AWS.",
+      protocol_type:
+        "HTTP para peticiones normales; WEBSOCKET para conexiones que siguen abiertas, como un chat.",
+      target:
+        "A dónde van las peticiones: una función de Lambda o una dirección web. Con esto, AWS crea también la ruta y la publica.",
+    },
+    docs: [
+      aws("apigateway/latest/developerguide/http-api.html"),
+      registry("/resources/apigatewayv2_api"),
+    ],
+  },
+  aws_lambda_permission: {
+    summary:
+      "Permite que otro servicio de AWS llame a una función de Lambda. Sin este permiso, la llamada se rechaza.",
+    properties: {
+      action:
+        "Lo que se permite. lambda:InvokeFunction es ejecutar la función.",
+      function_name: "La función a la que se puede llamar.",
+      principal:
+        "Qué servicio puede llamarla, como apigateway.amazonaws.com o s3.amazonaws.com.",
+      source_arn:
+        "El recurso concreto que puede llamarla. Si falta, vale cualquiera de ese servicio.",
+    },
+    docs: [
+      aws("lambda/latest/dg/access-control-resource-based.html"),
+      registry("/resources/lambda_permission"),
+    ],
+  },
+  aws_dynamodb_table: {
+    summary:
+      "Una tabla de DynamoDB: una base de datos que busca cada elemento por su clave, sin que administres servidores.",
+    properties: {
+      name: "El nombre de la tabla. No puede repetirse en la misma región.",
+      billing_mode:
+        "Cómo se paga. PAY_PER_REQUEST cobra por cada lectura y escritura; PROVISIONED, el predeterminado, por una capacidad fija.",
+      hash_key:
+        "El atributo que identifica cada elemento. Cambiarlo obliga a crear otra tabla.",
+      attribute:
+        "El nombre y el tipo de cada atributo que se usa como clave: S es texto y N, número. Los demás no se declaran.",
+    },
+    docs: [
+      aws("amazondynamodb/latest/developerguide/Introduction.html"),
+      registry("/resources/dynamodb_table"),
+    ],
+  },
+  aws_iam_role_policy: {
+    summary: "Los permisos de un rol: qué puede hacer y sobre qué recursos.",
+    properties: {
+      name: "El nombre de la política dentro del rol.",
+      role: "El rol que recibe los permisos.",
+      policy:
+        "Las acciones que se permiten y los recursos a los que se aplican. Lo que no se permite queda prohibido.",
+    },
+    docs: [
+      aws("IAM/latest/UserGuide/access_policies_managed-vs-inline.html"),
+      registry("/resources/iam_role_policy"),
+    ],
+  },
+  aws_s3_bucket_notification: {
+    summary:
+      "Avisa cuando pasa algo en un bucket, por ejemplo cuando llega un archivo nuevo.",
+    properties: {
+      bucket: "El bucket que se vigila.",
+      lambda_function:
+        "Qué función se ejecuta y con qué eventos. s3:ObjectCreated:* es cualquier archivo nuevo.",
+      depends_on:
+        "Lo que debe existir antes. S3 comprueba que puede llamar a la función al crear el aviso, así que el permiso va primero.",
+    },
+    docs: [
+      aws("AmazonS3/latest/userguide/EventNotifications.html"),
+      registry("/resources/s3_bucket_notification"),
+    ],
+  },
+  aws_route53_record: {
+    summary:
+      "Un registro de DNS: dice a qué dirección lleva un nombre, como www.ejemplo.com.",
+    properties: {
+      zone_id: "La zona de Route 53 donde están los registros del dominio.",
+      name: "El nombre que se busca, como www.ejemplo.com.",
+      type: "La clase de registro. A lleva a una dirección IPv4; CNAME, a otro nombre.",
+      ttl: "Cuántos segundos se puede recordar la respuesta. Con un valor bajo, los cambios llegan antes.",
+      records: "Las direcciones a las que lleva el nombre.",
+      alias:
+        "Lleva a un recurso de AWS, como un balanceador, en lugar de a una dirección fija. No se usa a la vez que records.",
+      set_identifier:
+        "Distingue este registro de los otros que tienen el mismo nombre.",
+      health_check_id:
+        "La comprobación que decide si este destino funciona y se puede usar.",
+      failover_routing_policy:
+        "PRIMARY es el destino normal. SECONDARY es el de reserva: se usa cuando falla la comprobación del principal.",
+    },
+    docs: [
+      aws("Route53/latest/DeveloperGuide/rrsets-working-with.html"),
+      registry("/resources/route53_record"),
+    ],
+  },
+  aws_route53_health_check: {
+    summary:
+      "Prueba cada pocos segundos si un sitio responde, para que el DNS deje de enviar visitantes a uno caído.",
+    properties: {
+      type: "Cómo se prueba: HTTP, HTTPS o TCP, entre otros.",
+      fqdn: "El nombre del sitio que se prueba.",
+      port: "El puerto al que se conecta. 443 es el habitual de HTTPS.",
+      resource_path: "La página que se pide en cada prueba.",
+      request_interval:
+        "Los segundos entre una prueba y la siguiente: 10 o 30.",
+      failure_threshold:
+        "Cuántas pruebas seguidas deben fallar para darlo por caído, o ir bien para darlo por recuperado.",
+    },
+    docs: [
+      aws("Route53/latest/DeveloperGuide/dns-failover.html"),
+      registry("/resources/route53_health_check"),
+    ],
+  },
+  aws_vpn_gateway: {
+    summary:
+      "El extremo de una VPN en el lado de AWS: la puerta por la que tu red privada se une a otra.",
+    properties: { vpc_id: "La red a la que se une." },
+    docs: [
+      aws("vpn/latest/s2svpn/how_it_works.html"),
+      registry("/resources/vpn_gateway"),
+    ],
+  },
+  aws_customer_gateway: {
+    summary:
+      "Le dice a AWS cómo es el otro extremo de una VPN: el de tu oficina o el de otra nube.",
+    properties: {
+      type: "La clase de conexión. AWS solo admite ipsec.1.",
+      ip_address: "La dirección pública del otro extremo.",
+      bgp_asn:
+        "El número que identifica a la otra red cuando las dos intercambian rutas (BGP). El de Oracle Cloud es 31898.",
+    },
+    docs: [
+      aws("vpn/latest/s2svpn/your-cgw.html"),
+      registry("/resources/customer_gateway"),
+    ],
+  },
+  aws_vpn_connection: {
+    summary:
+      "Una conexión privada y cifrada entre tu red de AWS y otra red, a través de internet. Tiene dos túneles, por si uno falla.",
+    properties: {
+      type: "La clase de conexión. AWS solo admite ipsec.1.",
+      vpn_gateway_id: "El extremo de AWS.",
+      customer_gateway_id: "El otro extremo.",
+      static_routes_only:
+        "Con true, escribes tú las rutas hacia la otra red. Con false, el predeterminado, las dos redes se las comunican.",
+    },
+    docs: [
+      aws("vpn/latest/s2svpn/VPC_VPN.html"),
+      registry("/resources/vpn_connection"),
+    ],
+  },
+  oci_core_vcn: {
+    summary:
+      "Tu red privada dentro de Oracle Cloud (VCN). En ella se crean las subredes y, dentro de estas, recursos como las máquinas.",
+    properties: {
+      compartment_id,
+      display_name,
+      cidr_blocks:
+        "Las direcciones IP de la red, en uno o varios bloques. El número tras la barra indica el tamaño: el mayor es /16 (65 536 direcciones) y el menor, /30 (4).",
+      dns_label:
+        "El nombre de la red en el servicio de nombres, para encontrar las máquinas sin usar su dirección. No se puede cambiar después.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/Overview_of_VCNs_and_Subnets.htm"),
+      ociRegistry("/resources/core_vcn"),
+    ],
+  },
+  oci_core_subnet: {
+    summary:
+      "Una parte de la red (VCN) con sus propias direcciones. Oracle recomienda que sea regional, sin fijar un dominio de disponibilidad, para que sirva en toda la región.",
+    properties: {
+      compartment_id,
+      vcn_id: "La red a la que pertenece: la subred se crea dentro de ella.",
+      display_name,
+      cidr_block:
+        "Las direcciones de esta subred, tomadas de las de su red. No pueden coincidir con las de otra subred.",
+      prohibit_public_ip_on_vnic:
+        "Con true, las máquinas de esta subred no pueden tener dirección pública. Viene en false.",
+      route_table_id:
+        "La tabla que decide por dónde sale el tráfico. Si falta, usa la predeterminada de la red.",
+      security_list_ids:
+        "Las listas de reglas de tráfico de la subred. Si faltan, usa la predeterminada de la red.",
+    },
+    docs: [
+      oracle("Content/Network/Concepts/overview.htm"),
+      ociRegistry("/resources/core_subnet"),
+    ],
+  },
+  oci_core_internet_gateway: {
+    summary:
+      "La puerta entre tu red e internet. Para usarla, una subred necesita además una regla hacia ella en su tabla de rutas.",
+    properties: {
+      compartment_id,
+      vcn_id: "La red que se conecta a internet.",
+      display_name,
+      enabled: "Con false, no pasa tráfico aunque haya rutas hacia ella.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/managingIGs.htm"),
+      ociRegistry("/resources/core_internet_gateway"),
+    ],
+  },
+  oci_core_route_table: {
+    summary:
+      "Decide por dónde sale el tráfico de la red, por ejemplo hacia internet.",
+    properties: {
+      compartment_id,
+      vcn_id: "La red a la que pertenece.",
+      display_name,
+      route_rules:
+        "Una regla: a qué direcciones se aplica y qué recurso recibe ese tráfico, como un internet gateway. 0.0.0.0/0 es cualquier dirección IPv4.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/managingroutetables.htm"),
+      ociRegistry("/resources/core_route_table"),
+    ],
+  },
+  oci_core_network_security_group: {
+    summary:
+      "Agrupa recursos que necesitan las mismas reglas de tráfico. Empieza vacío: cada regla es otro recurso, oci_core_network_security_group_security_rule.",
+    properties: {
+      compartment_id,
+      vcn_id: "La red donde se crea.",
+      display_name,
+    },
+    docs: [
+      oracle("Content/Network/Concepts/networksecuritygroups.htm"),
+      ociRegistry("/resources/core_network_security_group"),
+    ],
+  },
+  oci_core_network_security_group_security_rule: {
+    summary:
+      "Una regla de un grupo de seguridad de red: qué tráfico puede entrar o salir.",
+    properties: {
+      network_security_group_id: "El grupo al que pertenece la regla.",
+      direction: "INGRESS es tráfico que entra; EGRESS, tráfico que sale.",
+      protocol:
+        "El protocolo, por su número: 6 es TCP, 17 es UDP y 1 es ICMP. all los incluye todos.",
+      source:
+        "Quién puede conectarse, en una regla de entrada. 0.0.0.0/0 es cualquier dirección IPv4.",
+      source_type:
+        "Qué clase de origen es source, como CIDR_BLOCK si son direcciones IP.",
+      tcp_options: "Los puertos a los que se aplica, si el protocolo es TCP.",
+    },
+    docs: [
+      oracle("Content/Network/Concepts/networksecuritygroups.htm"),
+      ociRegistry("/resources/core_network_security_group_security_rule"),
+    ],
+  },
+  oci_core_instance: {
+    summary:
+      "Una máquina de Compute: un servidor en Oracle Cloud donde ejecutar tu aplicación.",
+    properties: {
+      compartment_id,
+      availability_domain:
+        "El dominio de disponibilidad donde se crea: uno de los centros de datos de la región.",
+      display_name,
+      shape:
+        "La forma (shape): el tipo de máquina, que determina su procesador y su memoria. Las que terminan en Flex dejan elegir cuánto de cada uno.",
+      shape_config:
+        "Cuántos procesadores (ocpus) y cuánta memoria (memory_in_gbs) tiene, si la forma es flexible.",
+      create_vnic_details:
+        "Su conexión a la red: la subred donde está, sus grupos de seguridad y si tiene dirección pública.",
+      source_details:
+        "De qué arranca: una imagen, con el sistema operativo, o un volumen de arranque.",
+      metadata:
+        "Datos para la máquina, como la clave pública SSH con la que te conectas.",
+    },
+    docs: [
+      oracle("Content/Compute/Concepts/computeoverview.htm"),
+      ociRegistry("/resources/core_instance"),
+    ],
+  },
+  oci_objectstorage_bucket: {
+    summary:
+      "Un espacio para guardar archivos en Object Storage, como las imágenes de una web o copias de seguridad.",
+    properties: {
+      compartment_id,
+      namespace:
+        "El espacio de nombres de Object Storage de tu cuenta, dentro del que se crean todos sus buckets.",
+      name: "El nombre. No puede repetirse dentro del mismo espacio de nombres.",
+      access_type:
+        "Quién puede leer los archivos sin identificarse. NoPublicAccess, el predeterminado, no deja a nadie.",
+      versioning:
+        "Con Enabled, conserva las versiones anteriores de cada archivo. Viene desactivado.",
+    },
+    docs: [
+      oracle("Content/Object/Concepts/objectstorageoverview.htm"),
+      ociRegistry("/resources/objectstorage_bucket"),
+    ],
+  },
+  oci_database_autonomous_database: {
+    summary:
+      "Una base de datos Oracle que se administra sola: Oracle se ocupa del servidor, las copias de seguridad y las actualizaciones.",
+    properties: {
+      compartment_id,
+      display_name,
+      db_name:
+        "El nombre de la base de datos: hasta 30 letras y números, empezando por una letra. No puede repetirse en tu cuenta.",
+      db_workload:
+        "Para qué se usa. OLTP es para aplicaciones con muchas operaciones pequeñas; DW, para analizar datos.",
+      compute_model:
+        "La unidad con la que se mide el procesador. ECPU es la recomendada; OCPU, la antigua.",
+      compute_count: "Cuánto procesador tiene, en esa unidad.",
+      data_storage_size_in_tbs: "El espacio en disco, en terabytes.",
+      admin_password:
+        "La contraseña del administrador: de 12 a 30 caracteres, con mayúsculas, minúsculas y números. Dala con una variable, no en el código.",
+      subnet_id:
+        "La subred donde recibe conexiones. Con ella, solo se llega por la red privada.",
+      is_free_tier:
+        "Con true, usa la base de datos gratuita (Always Free), que tiene un tamaño fijo.",
+    },
+    docs: [
+      oracle("autonomous-database-serverless/doc/autonomous-intro-adb.html"),
+      ociRegistry("/resources/database_autonomous_database"),
+    ],
+  },
+  oci_load_balancer_load_balancer: {
+    summary:
+      "Un balanceador de carga: recibe las peticiones en una dirección y las reparte entre varios servidores.",
+    properties: {
+      compartment_id,
+      display_name,
+      shape:
+        "Cómo se elige su capacidad. Con flexible, la decides en shape_details.",
+      shape_details:
+        "El ancho de banda mínimo, que siempre tienes, y el máximo al que puede llegar, en Mbps.",
+      subnet_ids: "Las subredes donde se coloca.",
+      is_private:
+        "Con true, solo tiene una dirección privada y no recibe peticiones de internet.",
+    },
+    docs: [
+      oracle("Content/Balance/Concepts/balanceoverview.htm"),
+      ociRegistry("/resources/load_balancer_load_balancer"),
+    ],
+  },
+  oci_core_drg: {
+    summary:
+      "Una puerta para el tráfico privado (DRG): une tu red de Oracle Cloud con otras, por ejemplo por una VPN.",
+    properties: { compartment_id, display_name },
+    docs: [
+      oracle("Content/Network/Tasks/managingDRGs.htm"),
+      ociRegistry("/resources/core_drg"),
+    ],
+  },
+  oci_core_drg_attachment: {
+    summary: "Conecta una red a la puerta de tráfico privado (DRG).",
+    properties: {
+      drg_id: "La puerta a la que se conecta.",
+      display_name,
+      network_details:
+        "Qué se conecta: su identificador y su clase. VCN es una red de Oracle Cloud.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/managingDRGs.htm"),
+      ociRegistry("/resources/core_drg_attachment"),
+    ],
+  },
+  oci_core_cpe: {
+    summary:
+      "Le dice a Oracle Cloud cuál es el otro extremo de una VPN: el de tu oficina o el de otra nube.",
+    properties: {
+      compartment_id,
+      display_name,
+      ip_address:
+        "La dirección pública del otro extremo. Cambiarla obliga a crear otro.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/configuringCPE.htm"),
+      ociRegistry("/resources/core_cpe"),
+    ],
+  },
+  oci_core_ipsec: {
+    summary:
+      "Una conexión privada y cifrada (VPN) entre tu red de Oracle Cloud y otra red, a través de internet.",
+    properties: {
+      compartment_id,
+      display_name,
+      cpe_id: "El otro extremo de la conexión.",
+      drg_id: "La puerta de tu red por la que pasa el tráfico.",
+      static_routes:
+        "Las direcciones de la otra red, para saber qué tráfico enviar por la conexión.",
+    },
+    docs: [
+      oracle("Content/Network/Tasks/overviewIPsec.htm"),
+      ociRegistry("/resources/core_ipsec"),
+    ],
+  },
+  oci_identity_compartment: {
+    summary:
+      "Una carpeta para organizar los recursos de Oracle Cloud y decidir quién puede usarlos.",
+    properties: {
+      compartment_id: "El compartimento dentro del que se crea.",
+      name: "El nombre. No puede repetirse dentro del compartimento superior.",
+      description: "Una nota sobre para qué sirve. Es obligatoria.",
+      enable_delete:
+        "Con true, Terraform borra el compartimento al destruirlo. Si no, solo deja de administrarlo.",
+    },
+    docs: [
+      oracle("Content/Identity/compartments/managingcompartments.htm"),
+      ociRegistry("/resources/identity_compartment"),
     ],
   },
 };
@@ -305,6 +728,18 @@ const awsProvider: Explanation = {
   ],
 };
 
+const ociProvider: Explanation = {
+  summary: provider.summary,
+  properties: {
+    region: "La región de Oracle Cloud donde se crean los recursos.",
+    ...provider.properties,
+  },
+  docs: [
+    ...provider.docs,
+    { label: "Proveedor de OCI (en inglés)", href: ociRegistry("").href },
+  ],
+};
+
 /**
  * Arguments the language itself adds to these blocks, explained only where
  * they appear. Elsewhere the same name can mean something else: a module can
@@ -334,6 +769,10 @@ const shared: Record<
     text: "Etiquetas para reconocer y organizar el recurso en AWS, como Name.",
     applies: (r) => r.block === "resource" && r.type.startsWith("aws_"),
   },
+  freeform_tags: {
+    text: "Etiquetas para reconocer y organizar el recurso en Oracle Cloud.",
+    applies: (r) => r.block === "resource" && r.type.startsWith("oci_"),
+  },
 };
 
 /** The explanation of a block, or undefined if its type has none. */
@@ -344,6 +783,8 @@ export function explanationOf(resource: Resource): Explanation | undefined {
       : undefined;
   if (resource.block === "provider" && /^aws(\.|$)/.test(resource.name))
     return awsProvider;
+  if (resource.block === "provider" && /^oci(\.|$)/.test(resource.name))
+    return ociProvider;
   return blockExplanations[resource.block];
 }
 

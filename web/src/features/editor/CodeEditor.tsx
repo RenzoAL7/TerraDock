@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
-import type { Diagnostic } from "../../lib/types";
+import type { Diagnostic, Resource } from "../../lib/types";
 import { Echoes } from "./echo";
 import { minimalEdit } from "./minimalEdit";
 import { monaco } from "./monacoSetup";
 import { PendingReveal } from "./reveal";
+import { suggestFrom } from "./suggest";
 import { useTheme } from "../../app/theme";
 
 /** Apply a change from outside as one minimal, undoable edit. */
@@ -35,6 +36,7 @@ export default function CodeEditor({
   line,
   revealKey = 0,
   diagnostics,
+  resources,
   onChange,
   onSave,
   onCursor,
@@ -47,6 +49,8 @@ export default function CodeEditor({
   /** Changes whenever `line` must be revealed again, even if unchanged. */
   revealKey?: number;
   diagnostics: Diagnostic[];
+  /** What the project declares, to suggest it while typing. */
+  resources: readonly Resource[];
   onChange: (value: string) => void;
   onSave: () => void;
   /** Called when the user (not the program) moves the caret. */
@@ -56,6 +60,7 @@ export default function CodeEditor({
   readOnly?: boolean;
 }) {
   const theme = useTheme();
+  useEffect(() => suggestFrom(resources), [resources]);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(
     null,
@@ -196,6 +201,14 @@ export default function CodeEditor({
         smoothScrolling: true,
         ariaLabel: `Código Terraform ${path.split("/").pop()}`,
         fixedOverflowWidgets: true,
+        // Types and sizes are written inside quotes.
+        quickSuggestions: { other: true, strings: true, comments: false },
+        wordBasedSuggestions: "off",
+        acceptSuggestionOnEnter: "smart",
+        suggest: {
+          showStatusBar: false,
+          snippetsPreventQuickSuggestions: false,
+        },
         readOnly,
       }}
     />

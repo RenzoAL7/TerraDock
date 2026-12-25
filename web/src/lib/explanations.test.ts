@@ -115,12 +115,12 @@ describe("explanations", () => {
       expect(docs.length).toBeGreaterThan(0);
       for (const { href } of docs)
         expect(href).toMatch(
-          /^https:\/\/(docs\.aws\.amazon\.com|registry\.terraform\.io|developer\.hashicorp\.com)\//,
+          /^https:\/\/(docs\.aws\.amazon\.com|docs\.oracle\.com|registry\.terraform\.io|developer\.hashicorp\.com)\//,
         );
     }
-    for (const { docs } of Object.values(resourceExplanations))
+    for (const [type, { docs }] of Object.entries(resourceExplanations))
       expect(docs.map((doc) => new URL(doc.href).hostname)).toEqual([
-        "docs.aws.amazon.com",
+        type.startsWith("oci_") ? "docs.oracle.com" : "docs.aws.amazon.com",
         "registry.terraform.io",
       ]);
   });

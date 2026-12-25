@@ -13,11 +13,11 @@ La [guía de la demo pública](browser-demo.md) describe las acciones y la compi
 | Área           | Alcance                                                                                                                                                                                                                         |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Archivos       | Terraform HCL en archivos `.tf` del módulo raíz seleccionado                                                                                                                                                                    |
-| Recursos       | Recursos, fuentes de datos, módulos, variables, locals (un nodo por clave), outputs y proveedores (con alias), con sus referencias; presentación especializada para el ejemplo AWS y representación genérica cuando corresponde |
+| Recursos       | Recursos, fuentes de datos, módulos, variables, locals (un nodo por clave), outputs y proveedores (con alias), con sus referencias; iconos y contenedores propios para AWS y OCI, y representación genérica para el resto |
 | Expresiones    | Se conserva la expresión original; no se ejecutan funciones de Terraform ni consultas de proveedores                                                                                                                            |
 | Editor         | Edición de texto y guardado mediante el servicio local                                                                                                                                                                          |
 | Inspector      | Edición limitada a valores literales compatibles; expresiones calculadas en lectura                                                                                                                                             |
-| Crear recursos | Paleta de 9 tipos AWS con sus atributos obligatorios; el bloque se añade al final de un `.tf` existente (como borrador) o en un archivo `.tf` nuevo                                                                             |
+| Crear recursos | Paleta de 9 tipos de AWS y 9 de OCI con sus atributos obligatorios; el bloque se añade al final de un `.tf` existente (como borrador) o en un archivo `.tf` nuevo                                                                             |
 | Carpetas       | Navegación y apertura dentro de la raíz permitida por `--root`                                                                                                                                                                  |
 | Diagrama       | Vista derivada de la configuración; relaciones estáticas, no estado de ejecución                                                                                                                                                |
 | Ejemplo        | Configuración didáctica para probar la interfaz; sin despliegue AWS verificado                                                                                                                                                  |
@@ -44,6 +44,14 @@ La [guía de la demo pública](browser-demo.md) describe las acciones y la compi
 - Los archivos `.tf.json` aparecen en la lista de archivos, en solo lectura y con un aviso, pero su contenido no se interpreta: sus recursos no llegan al diagrama. Tampoco se copian a la ejecución en el emulador, que sigue usando solo los `.tf`; la pestaña Emulador lo avisa y nombra los archivos omitidos.
 - No hay validación semántica con esquemas de proveedores. Un archivo sintácticamente correcto todavía puede resultar inválido para Terraform o AWS.
 - Los nombres, las etiquetas y las relaciones dibujadas no demuestran conectividad, seguridad o disponibilidad de una infraestructura real.
+
+## Sugerencias del editor
+
+- Aparecen al escribir y con `Ctrl+Espacio`. `Intro` o `Tab` aceptan y `Esc` cierra. No usan la red: los datos van dentro de TerraDock.
+- Cubren 92 tipos de recurso y consulta de AWS y 74 de OCI, con los argumentos de sus proveedores oficiales; valores de `instance_type`, `instance_class`, `runtime`, `shape`, regiones y otras listas cerradas; y referencias a lo declarado en el proyecto.
+- Son una ayuda, no una validación: puedes escribir cualquier otro valor. Que un tamaño aparezca no significa que exista en tu región, con tu motor de base de datos o en el emulador.
+- Son una foto de la documentación de la fecha en que se generaron. Se actualizan con [`scripts/editor-catalog.mjs`](development.md#actualizar-las-sugerencias-del-editor).
+- No completan lo que hay dentro de módulos, de políticas en JSON ni de tipos fuera de esa lista.
 
 ## Edición y recuperación
 
@@ -100,6 +108,8 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 - Las líneas rodean las tarjetas. Varias pueden compartir un tramo del mismo hueco: al seleccionar un recurso se resaltan las suyas. Si mueves una tarjeta encima de otra y no queda paso, la línea cruza en directo.
 - AWS dibuja distinto las subredes públicas y las privadas. TerraDock usa el icono de pública si `map_public_ip_on_launch` es `true` o si su nombre lo dice («public», «pública»), y si no, el de privada. No sigue las tablas de rutas, que es lo que lo decide en AWS.
 - AWS no publica un icono de security group: lleva el escudo genérico de TerraDock.
+- En OCI, las subredes van dentro de su VCN y las instancias dentro de la subred de su `create_vnic_details`. Oracle no tiene un icono de subred: usa el de su tabla de rutas y lista de seguridad, como en su kit. No distingue subredes públicas de privadas. En el tema oscuro los iconos llevan un fondo claro, porque Oracle no permite cambiarles el color.
+- Los demás proveedores (Google Cloud, Azure…) se dibujan con iconos genéricos y sin contenedores.
 
 ### Mover las líneas, deshacer y rehacer
 
@@ -114,7 +124,7 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 - Se exporta lo mismo que se ve, en el estado en que está: posiciones, contenedores, referencias, el nodo seleccionado, los recursos atenuados por la búsqueda y las marcas del emulador (`+ crear`, `✓ desplegado`…) si la pestaña Emulador las calculó. Los borradores sin guardar se exportan tal como los muestra el diagrama, y la banda superior lo indica.
 - Los valores `(sensible)` siguen ocultos: la tarjeta exportada usa el mismo texto que la del lienzo, y el valor real nunca entra en el archivo. Los nombres, los tipos, los CIDR y los demás literales visibles sí entran: revisa el archivo antes de compartirlo.
 - El SVG se genera desde el modelo del diagrama, no desde la pantalla: incluye los nodos que no están dibujados porque quedan fuera de la vista (con más de 150 recursos solo se dibuja lo visible). Lleva dentro Manrope e IBM Plex Mono (unos 75 KB) para verse igual en cualquier equipo. No incluye la miniatura, la leyenda ni los controles del lienzo.
-- Los iconos de AWS van dentro del archivo, sin modificar. Si publicas el diagrama, atribúyelos a Amazon Web Services.
+- Los iconos de AWS y OCI van dentro del archivo, sin modificar. Si publicas el diagrama, atribúyelos a Amazon Web Services y a Oracle.
 - El PNG se dibuja a 2× y se reduce si pasara de unos 16,7 millones de píxeles (o de 16 384 px por lado), para que el navegador pueda generarlo. Un diagrama muy grande sale con menos resolución; el SVG no tiene ese límite.
 - El ancho de los textos se aproxima: un nombre muy largo se recorta en el borde de la tarjeta igual que en el lienzo, pero el corte puede caer en otra letra.
 
@@ -137,6 +147,7 @@ Las propiedades no compatibles se editan desde el código. Una propiedad que ref
 | [Floci](https://floci.io)                                          | `http://localhost:4566`  | `floci start` o «Iniciar Floci» en la pestaña Emulador |
 | [AWS Emulator](https://github.com/aws/aws-emulator) (experimental) | `https://127.0.0.1:9297` | «Iniciar AWS Emulator»; necesita Docker                |
 
+- Los dos emulan solo AWS. Si el proyecto usa `oci`, `google`, `azurerm`, `azuread` o `azapi`, TerraDock no ejecuta Terraform: esos proveedores usarían las credenciales reales guardadas en tu equipo.
 - `terradock --emulator aws` arranca con AWS Emulator seleccionado. El selector del panel cambia de emulador y cada uno guarda su plan y su estado por separado.
 - Otro puerto: `--floci-endpoint http://localhost:4567` o `--aws-emulator-endpoint https://127.0.0.1:9300`. Floci acepta loopback o `*.floci.io` (que debe resolver a tu equipo); AWS Emulator, solo `https` en loopback.
 - Las variables se leen de `terraform.tfvars` y `*.auto.tfvars`. Las que falten se escriben en el panel y solo viven en memoria.

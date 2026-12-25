@@ -13,6 +13,9 @@ import "monaco-editor/features/linesOperations/register.js";
 import "monaco-editor/features/multicursor/register.js";
 import "monaco-editor/features/wordOperations/register.js";
 import "monaco-editor/features/cursorUndo/register.js";
+import "monaco-editor/features/snippet/register.js";
+// Not features/suggest: that one only has the inline suggestions.
+import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
@@ -74,6 +77,13 @@ monaco.editor.defineTheme("terradock-dark", {
     "editorIndentGuide.background1": "#2A2E36",
     "editorWidget.background": "#1F2329",
     "editorWidget.border": "#30353E",
+    "editorSuggestWidget.background": "#1F2329",
+    "editorSuggestWidget.border": "#30353E",
+    "editorSuggestWidget.foreground": "#DDE1E7",
+    "editorSuggestWidget.selectedBackground": "#2F4660",
+    "editorSuggestWidget.selectedForeground": "#ECEEF1",
+    "editorSuggestWidget.highlightForeground": "#92B9E2",
+    "editorSuggestWidget.focusHighlightForeground": "#A9CBEE",
     "scrollbarSlider.background": "#8E95A133",
     "scrollbarSlider.hoverBackground": "#8E95A155",
     "editorBracketHighlight.foreground1": "#B2B8C2",
@@ -101,6 +111,13 @@ monaco.editor.defineTheme("terradock-light", {
     "editor.lineHighlightBackground": "#F5F6F8",
     "editor.lineHighlightBorder": "#00000000",
     "editorCursor.foreground": "#16191F",
+    "editorSuggestWidget.background": "#FFFFFF",
+    "editorSuggestWidget.border": "#D9DDE3",
+    "editorSuggestWidget.foreground": "#16191F",
+    "editorSuggestWidget.selectedBackground": "#CFE0F1",
+    "editorSuggestWidget.selectedForeground": "#16191F",
+    "editorSuggestWidget.highlightForeground": "#2B629C",
+    "editorSuggestWidget.focusHighlightForeground": "#1F4F82",
     "editorBracketHighlight.foreground1": "#4B5361",
     "editorBracketHighlight.foreground2": "#2B629C",
     "editorBracketHighlight.foreground3": "#0F6B7A",

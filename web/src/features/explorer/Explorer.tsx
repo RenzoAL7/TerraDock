@@ -84,7 +84,7 @@ export function Explorer({
                     onClick={() => onResource(r.id)}
                   >
                     <span className={`tree-icon cat-${r.category}`}>
-                      <ResourceIcon resource={r} size={16} />
+                      <ResourceIcon resource={r} size={20} />
                     </span>
                     <span className="explorer-name">{r.label || r.name}</span>
                   </button>

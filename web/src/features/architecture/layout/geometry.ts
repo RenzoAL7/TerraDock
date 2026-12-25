@@ -1,4 +1,5 @@
 import type { Resource } from "../../../lib/types";
+import { isNetworkType } from "../../../lib/containers";
 import type { ResourceNode } from "../graph";
 
 /**
@@ -36,7 +37,7 @@ export const GAP = { x: 32, y: 24 };
 export const MARGIN = 8;
 
 export const isVpc = (node: ResourceNode) =>
-  node.data.resource.type === "aws_vpc";
+  isNetworkType(node.data.resource.type);
 
 export function minSize(node: ResourceNode): Size {
   if (node.type !== "scope") return LEAF;

@@ -1,0 +1,18 @@
+Operating system logos
+======================
+
+The download page shows the logo of each system only to say which file is for
+it. TerraDock is an independent project: it is not affiliated with, sponsored or
+endorsed by Apple, Microsoft or the Linux Foundation.
+
+Apple logo: a trademark of Apple Inc., registered in the U.S. and other
+countries and regions. Outline from Simple Icons (https://simpleicons.org).
+
+Windows logo: a trademark of the Microsoft group of companies.
+
+Tux, the Linux mascot: created by Larry Ewing <lewing@isc.tamu.edu> with The
+GIMP. Vector version by Simon Budig and Garrett LeSage, from
+https://commons.wikimedia.org/wiki/File:Tux.svg, unmodified. Permission to use
+and/or modify it is granted provided the author and The GIMP are acknowledged.
+Linux is the registered trademark of Linus Torvalds in the U.S. and other
+countries.

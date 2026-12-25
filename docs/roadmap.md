@@ -88,7 +88,9 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 **Terminado cuando:** una persona puede iniciar la herramienta, elegir una carpeta y explorar y editar un proyecto sin recargar manualmente la página ni tener que usar un segundo editor.
 
-**Límite:** incorporar Monaco no implica disponer automáticamente de autocompletado semántico o refactorización Terraform. Estas capacidades se evalúan más adelante.
+El editor sugiere tipos, argumentos, valores y referencias de AWS y OCI ([alcance](limitations.md#sugerencias-del-editor)).
+
+**Límite:** no hay validación con esquemas de proveedores ni refactorización de Terraform. Se evalúan más adelante.
 
 ## 3. Completar la edición bidireccional fiable — MVP
 

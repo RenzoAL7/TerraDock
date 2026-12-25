@@ -1,32 +1,22 @@
 import { useId, useState, type ReactNode } from "react";
 import { Dialog } from "../../components/Dialog";
-import type { Category, NewResource, Resource } from "../../lib/types";
+import type { NewAttribute, NewResource, Resource } from "../../lib/types";
 import { ResourceIcon } from "../architecture/ArchitectureCanvas";
 import {
   buildResource,
   candidates,
+  providerOf,
   referenceExpression,
+  referencesOf,
   suggestName,
-  templates,
+  templatesOf,
   validFileName,
   validName,
+  type Provider,
   type ResourceTemplate,
 } from "./templates";
 
 const NEW_FILE = "\u0000nuevo";
-
-/** Same categories as the parser, so icons match the diagram. */
-const categories: Record<string, Category> = {
-  aws_vpc: "network",
-  aws_subnet: "network",
-  aws_internet_gateway: "network",
-  aws_security_group: "security",
-  aws_iam_role: "security",
-  aws_instance: "compute",
-  aws_lambda_function: "compute",
-  aws_s3_bucket: "storage",
-  aws_db_instance: "database",
-};
 
 export interface CreateTarget {
   /** Files of the project that can receive a resource (.tf only). */
@@ -41,14 +31,19 @@ function defaultReferences(
   preferred: string,
 ) {
   const chosen: Record<string, string> = {};
-  for (const attr of template.attributes) {
-    if (!("reference" in attr)) continue;
-    const options = candidates(resources, attr.reference.type);
+  for (const reference of referencesOf(template)) {
+    const options = candidates(resources, reference.type);
     const target =
       options.find((r) => r.id === preferred) ??
-      (attr.reference.required ? options[0] : undefined);
-    if (target)
-      chosen[attr.name] = referenceExpression(target, attr.reference.attribute);
+      // Any network will do as a start; a variable, only if it says so.
+      (reference.type === "variable"
+        ? options.find((r) =>
+            r.name.includes(reference.named ?? reference.name),
+          )
+        : reference.required
+          ? options[0]
+          : undefined);
+    if (target) chosen[reference.key] = referenceExpression(target, reference);
   }
   return chosen;
 }
@@ -85,8 +80,27 @@ function Field({
   );
 }
 
+const listed = (names: string[]) =>
+  new Intl.ListFormat("es", { type: "conjunction" }).format(names);
+
 function shown(value: string | number | boolean) {
   return typeof value === "string" ? JSON.stringify(value) : String(value);
+}
+
+function lines(attributes: NewAttribute[], indent: string) {
+  return attributes
+    .map(
+      (a) =>
+        `${indent}${a.name} = ${"expression" in a ? a.expression.replaceAll("\n", `\n${indent}`) : shown(a.value)}\n`,
+    )
+    .join("");
+}
+/** The block as it will be written, before Terraform's formatting. */
+function preview({ type, name, attributes, blocks = [] }: NewResource) {
+  const nested = blocks.map(
+    (block) => `\n  ${block.type} {\n${lines(block.attributes, "    ")}  }\n`,
+  );
+  return `resource "${type}" "${name}" {\n${lines(attributes, "  ")}${nested.join("")}}`;
 }
 
 export function CreateResourceDialog({
@@ -116,10 +130,11 @@ export function CreateResourceDialog({
   }) => void;
   onClose: () => void;
 }) {
-  const [template, setTemplate] = useState(templates[0]);
-  const [name, setName] = useState(() => suggestName(templates[0], resources));
+  const [provider, setProvider] = useState(() => providerOf(resources));
+  const [template, setTemplate] = useState(templatesOf[provider][0]);
+  const [name, setName] = useState(() => suggestName(template, resources));
   const [references, setReferences] = useState(() =>
-    defaultReferences(templates[0], resources, preferred),
+    defaultReferences(template, resources, preferred),
   );
   const usable = files.filter((f) => !f.blocked);
   const [file, setFile] = useState(() =>
@@ -133,6 +148,11 @@ export function CreateResourceDialog({
     setName(suggestName(next, resources));
     setReferences(defaultReferences(next, resources, preferred));
     setNewFile("");
+  };
+  const chooseProvider = (next: Provider) => {
+    if (next === provider) return;
+    setProvider(next);
+    choose(templatesOf[next][0]);
   };
   const creatingFile = file === NEW_FILE;
   const fileName = newFile || `${name || "recurso"}.tf`;
@@ -155,9 +175,8 @@ export function CreateResourceDialog({
         ? "Ese archivo ya existe: elígelo en la lista."
         : "";
   const resource = buildResource(template, name, references);
-  const missing = template.attributes.filter(
-    (attr) =>
-      "reference" in attr && attr.reference.required && !references[attr.name],
+  const missing = referencesOf(template).filter(
+    ({ key, required }) => required && !references[key],
   );
   const notices = [
     ...template.attributes.map((attr) =>
@@ -179,9 +198,22 @@ export function CreateResourceDialog({
           });
         }}
       >
+        <div className="create-provider" role="group" aria-label="Proveedor">
+          {(Object.keys(templatesOf) as Provider[]).map((p) => (
+            <button
+              type="button"
+              key={p}
+              aria-pressed={p === provider}
+              className={p === provider ? "active" : ""}
+              onClick={() => chooseProvider(p)}
+            >
+              {p === "OCI" ? "Oracle Cloud (OCI)" : p}
+            </button>
+          ))}
+        </div>
         <fieldset className="create-palette">
           <legend>Tipo de recurso</legend>
-          {templates.map((t) => (
+          {templatesOf[provider].map((t) => (
             <button
               type="button"
               key={t.type}
@@ -189,16 +221,8 @@ export function CreateResourceDialog({
               className={t.type === template.type ? "active" : ""}
               onClick={() => choose(t)}
             >
-              <span
-                className={`resource-icon cat-${categories[t.type] ?? "other"}`}
-              >
-                <ResourceIcon
-                  resource={{
-                    type: t.type,
-                    category: categories[t.type] ?? "other",
-                  }}
-                  size={16}
-                />
+              <span className={`resource-icon cat-${t.category}`}>
+                <ResourceIcon resource={t} size={16} />
               </span>
               <span>
                 <strong>{t.label}</strong>
@@ -250,22 +274,21 @@ export function CreateResourceDialog({
               )}
             </Field>
           )}
-          {template.attributes.map((attr) => {
-            if (!("reference" in attr)) return null;
-            const options = candidates(resources, attr.reference.type);
+          {referencesOf(template).map((reference) => {
+            const options = candidates(resources, reference.type);
             return (
               <Field
-                key={attr.name}
-                label={`${attr.reference.label} (${attr.name})`}
+                key={reference.key}
+                label={`${reference.label} (${reference.name})`}
               >
                 {(props) => (
                   <select
                     {...props}
-                    value={references[attr.name] ?? ""}
+                    value={references[reference.key] ?? ""}
                     onChange={(e) =>
                       setReferences((current) => ({
                         ...current,
-                        [attr.name]: e.target.value,
+                        [reference.key]: e.target.value,
                       }))
                     }
                   >
@@ -273,9 +296,9 @@ export function CreateResourceDialog({
                     {options.map((r) => (
                       <option
                         key={r.id}
-                        value={referenceExpression(r, attr.reference.attribute)}
+                        value={referenceExpression(r, reference)}
                       >
-                        {referenceExpression(r, attr.reference.attribute)}
+                        {referenceExpression(r, reference)}
                       </option>
                     ))}
                   </select>
@@ -286,7 +309,7 @@ export function CreateResourceDialog({
         </div>
         {missing.length > 0 && (
           <p className="create-note" role="status">
-            AWS exige {missing.map((attr) => attr.name).join(" y ")}. Sin
+            {provider} exige {listed(missing.map(({ name }) => name))}. Sin
             asignar, el bloque se crea sin {missing.length > 1 ? "ellos" : "él"}
             : complétalo en el código antes de desplegar.
           </p>
@@ -302,16 +325,7 @@ export function CreateResourceDialog({
               ? `Se escribirá en el archivo nuevo ${fileName} al crear el recurso.`
               : `Se añadirá al final de ${file}, sin tocar el resto.${singleFile ? "" : " Se guarda como cualquier otro cambio."}`}
           </span>
-          <pre>
-            {`resource "${template.type}" "${name}" {\n`}
-            {resource.attributes
-              .map(
-                (a) =>
-                  `  ${a.name} = ${"expression" in a ? a.expression.replaceAll("\n", "\n  ") : shown(a.value)}\n`,
-              )
-              .join("")}
-            {"}"}
-          </pre>
+          <pre>{preview(resource)}</pre>
         </div>
         {error && (
           <p className="inline-error" role="alert">

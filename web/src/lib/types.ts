@@ -138,6 +138,8 @@ export interface NewResource {
   type: string;
   name: string;
   attributes: NewAttribute[];
+  /** Nested blocks, written after the attributes. */
+  blocks?: { type: string; attributes: NewAttribute[] }[];
 }
 
 /** Analysis of unsaved drafts layered over the saved project (no disk write). */

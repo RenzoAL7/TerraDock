@@ -15,7 +15,7 @@ import (
 
 func editableProperty(property string) bool {
 	switch property {
-	case "cidr_block", "instance_type", "availability_zone", "description", "enable_dns_support", "enable_dns_hostnames", "multi_az", "allocated_storage":
+	case "cidr_block", "instance_type", "availability_zone", "description", "enable_dns_support", "enable_dns_hostnames", "multi_az", "allocated_storage", "display_name", "shape":
 		return true
 	default:
 		return false
