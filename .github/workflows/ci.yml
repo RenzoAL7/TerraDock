@@ -42,10 +42,24 @@ jobs:
       - name: Empaquetar un binario autocontenido
         run: TARGETS="linux/amd64" make package
 
-  browser:
-    name: Flujos de navegador
+  browser-part:
+    # En paralelo, cada parte con su propio servidor: tarda lo que la más larga.
+    name: Navegador (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app 1 de 2
+            id: app-1
+            run: make e2e E2E_ARGS="--fully-parallel --shard=1/2"
+          - name: app 2 de 2
+            id: app-2
+            run: make e2e E2E_ARGS="--fully-parallel --shard=2/2"
+          - name: portada y demo
+            id: public
+            run: make public-e2e
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -64,15 +78,23 @@ jobs:
       - name: Instalar Chromium
         working-directory: web
         run: npx playwright install --with-deps chromium
-      - name: Aplicacion local
-        run: make e2e
-      - name: Portada y demo publicas
-        run: npm --prefix web run test:public
+      - name: Probar
+        run: ${{ matrix.run }}
       - name: Subir reporte
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.id }}
           path: web/playwright-report/
           if-no-files-found: ignore
           retention-days: 7
+
+  browser:
+    # El nombre que exige la regla de main: pasa si han pasado todas las partes.
+    name: Flujos de navegador
+    needs: browser-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.browser-part.result }}" = success

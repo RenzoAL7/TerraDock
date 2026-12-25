@@ -64,6 +64,7 @@ import { exampleIn, openable } from "./examples";
 import { LESSON, review } from "./lesson/firstNetwork";
 import { LessonPanel } from "./lesson/LessonPanel";
 import type { Analysis, DemoRequest, DemoResponse } from "./types";
+import firstAnswers from "virtual:first-answers";
 import parserLicensesUrl from "./generated/parser-licenses.txt?url";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url";
 import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url";
@@ -87,6 +88,20 @@ const swapLabel = "Intercambiar código y diagrama";
 const message = (reason: unknown, fallback: string) =>
   reason instanceof Error ? reason.message : fallback;
 
+interface Answer {
+  content: string;
+  project: string;
+  analysis: Analysis;
+}
+/** The diagram of an example, ready since the page was built. */
+const firstAnswer = (
+  { id, content }: { id: string; content: string },
+  project: string,
+): Answer | null =>
+  Object.hasOwn(firstAnswers, id)
+    ? { content, project, analysis: firstAnswers[id] }
+    : null;
+
 /**
  * The app's window over an engine that lives in the browser: the same
  * diagram, inspector and dialogs, with one file kept in memory and no server.
@@ -103,17 +118,10 @@ export function DemoPage() {
   const [epoch, setEpoch] = useState(0);
   // What the engine said last, and the last valid diagram: it stays on
   // screen while the text has errors.
-  const [answer, setAnswer] = useState<{
-    content: string;
-    project: string;
-    analysis: Analysis;
-  } | null>(null);
-  const [live, setLive] = useState<{
-    content: string;
-    project: string;
-    analysis: Analysis;
-  } | null>(null);
+  const [answer, setAnswer] = useState(() => firstAnswer(first, project));
+  const [live, setLive] = useState(answer);
   const [engineError, setEngineError] = useState("");
+  const [parserReady, setParserReady] = useState(false);
   const [error, setError] = useState("");
 
   const [view, setView] = useState<View>(() =>
@@ -194,8 +202,14 @@ export function DemoPage() {
   const show = useCallback((result: DemoResponse, project: string) => {
     if (!result.analysis) return;
     const { content, analysis } = result;
-    setAnswer({ content, project, analysis });
-    if (analysis.valid) setLive({ content, project, analysis });
+    // The same text has the same answer: what is on screen stays as it is.
+    const next = (current: Answer | null) =>
+      current?.content === content && current.project === project
+        ? current
+        : { content, project, analysis };
+    setAnswer(next);
+    if (analysis.valid) setLive(next);
+    setParserReady(true);
     setEngineError("");
   }, []);
   const changeCode = useCallback((next: string) => {
@@ -378,8 +392,11 @@ export function DemoPage() {
     // The address says which one is open: reloading or sharing it keeps it.
     window.history.replaceState(null, "", `#${id}`);
     setExampleId(id);
-    setRound((n) => n + 1);
+    setRound(round + 1);
     changeCode(next.content);
+    const known = firstAnswer(next, `${id}:${round + 1}`);
+    setAnswer(known);
+    if (known) setLive(known);
     changeHistory(EMPTY);
     setProperties({});
     setSelected("");
@@ -799,6 +816,7 @@ export function DemoPage() {
       <footer className="statusbar">
         <span
           role="status"
+          data-parser={parserReady ? "ready" : "loading"}
           className={`live-status ${current && !valid ? "is-warning" : ""}`}
         >
           {engineError

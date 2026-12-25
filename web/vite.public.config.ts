@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { firstAnswers } from "./first-answers";
 import { publicDevPort, publicPreviewPort } from "./ports";
 
 // Independent entry: never includes the local app, its proxy, or its public assets.
@@ -10,7 +11,7 @@ export default defineConfig({
   // Only what needs a fixed address, such as the image for shared links.
   publicDir: "public",
   appType: "mpa",
-  plugins: [react()],
+  plugins: [react(), firstAnswers()],
   server: {
     host: "127.0.0.1",
     port: publicDevPort,

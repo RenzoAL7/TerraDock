@@ -55,7 +55,7 @@ Abre `http://127.0.0.1:4174/demo/`. El directorio exacto que se sirve es **`web/
 
 `scripts/build-public-demo.mjs` compila `cmd/terradock-demo` para `GOOS=js GOARCH=wasm` y copia el soporte JavaScript de la misma versión de Go. Incluye las licencias del runtime y de los módulos que utiliza. Los archivos generados viven en `web/src/demo/generated/`, están ignorados por Git y se incorporan al build público con nombres con hash.
 
-`internal/publicdemo` limita las operaciones a análisis, edición y creación de recursos en memoria mediante `internal/terraform`. Un Web Worker ejecuta ese módulo fuera del hilo de la interfaz. El contenedor final sirve archivos estáticos con Nginx; no ejecuta el backend Go ni necesita acceso a archivos del equipo del visitante.
+`internal/publicdemo` limita las operaciones a análisis, edición y creación de recursos en memoria mediante `internal/terraform`. Un Web Worker ejecuta ese módulo fuera del hilo de la interfaz. Los diagramas de los ejemplos ya vienen en la página, calculados con ese mismo analizador al construirla, y se ven antes de que termine de bajar. El contenedor final sirve archivos estáticos con Nginx; no ejecuta el backend Go ni necesita acceso a archivos del equipo del visitante.
 
 ## Verificación
 
@@ -68,6 +68,6 @@ make e2e
 make public-e2e
 ```
 
-La suite pública incluye 48 casos. Contra un servidor existente usa `PUBLIC_BASE_URL=https://terradock.renzoaguilar.dev npm --prefix web run test:public`: se ejecutan 46 casos y se omiten la entrada de desarrollo y el que simula la política de Nginx, que el sitio ya envía. Los escenarios comprueban edición bidireccional, creación de recursos, relaciones derivadas del código, errores, descarga, recuperación de carga, teclado y tamaños 320/390/768/1440 para la demo.
+La suite pública incluye 49 casos. Contra un servidor existente usa `PUBLIC_BASE_URL=https://terradock.renzoaguilar.dev npm --prefix web run test:public`: se ejecutan 47 casos y se omiten la entrada de desarrollo y el que simula la política de Nginx, que el sitio ya envía. Los escenarios comprueban edición bidireccional, creación de recursos, relaciones derivadas del código, errores, descarga, recuperación de carga, teclado y tamaños 320/390/768/1440 para la demo.
 
 La guía de [publicación](public-deployment.md) documenta la imagen GHCR, las políticas del servidor y la actualización mediante Argo CD. La [evidencia del despliegue](deployment/interactive-demo.md) contiene las revisiones, los resultados y las capturas verificadas.
