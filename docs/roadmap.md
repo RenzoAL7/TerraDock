@@ -13,7 +13,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 - **Modelo de producto:** proyecto **open source (MIT)** que se ejecuta **en local**. El código vive en GitHub y la herramienta se descarga y ejecuta en el equipo del usuario. No es un servicio web alojado: no tiene cuentas ni sube archivos.
 - **Web pública como escaparate:** https://terradock.renzoaguilar.dev sirve la portada y una demo en el navegador (analizador Go compilado a WebAssembly, en memoria). No se conecta al servidor local ni a las carpetas del visitante.
 - **Prioridad de producto:** la **sincronización en tiempo real en ambos sentidos** entre archivo, código y diagrama. Ninguna funcionalidad nueva debe degradar su latencia ni su fiabilidad.
-- **Orden:** primero que funcione bien en local, después las integraciones. La primera integración es **Floci**, un emulador local de AWS (etapa V8), que adelanta parte de V1.
+- **Orden:** primero que funcione bien en local, después las integraciones. La primera integración es **Floci**, un emulador local de AWS, Azure, Google Cloud y Oracle Cloud (etapa V8), que adelanta parte de V1.
 - **Entrega de la portada:** imágenes **solo `linux/arm64`**, construidas en un runner ARM nativo. Se publican en GHCR por digest y se promueven automáticamente a `RenzoAL7/K3s-Cortex`, donde Argo CD las despliega. Un monitor revisa el sitio cada 3 horas. Ver [publicación](public-deployment.md).
 
 ## Estado actual
@@ -26,7 +26,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 | Proyectos habituales (fase 4) | En curso: variables, locals (uno por clave), outputs y proveedores con alias son nodos con aristas; `count`/`for_each` se marcan sin expandir; el inspector explica por qué una propiedad no es editable; `.tf.json` se lista con aviso. Solo se leen los `tfvars` del proyecto para Floci. |
 | Planes (fase 6) | Parcial por otra vía: el plan generado contra Floci se muestra sobre el diagrama. Todavía no se importa un JSON arbitrario. |
 | Demo y portada (fase 8) | Publicadas en el dominio, con el núcleo compartido vía WebAssembly. |
-| Floci (V8) | En curso: iniciar, plan, aplicar el plan revisado, leer estado y destruir; marcas por nodo; variables. Verificado contra Floci 1.5.33. Selector de emulador con AWS Emulator, el oficial de AWS (experimental, verificado con 1.0.578): se quedará como opción hasta que acepte `aws_instance` sin `availability_zone`; entonces se evaluará retirar Floci. |
+| Floci (V8) | En curso: iniciar, plan, aplicar el plan revisado, leer estado y destruir; marcas por nodo; variables. Verificado contra Floci 1.5.33 y, para las otras nubes, contra `floci-az` 0.20.0, `floci-gcp` 0.16.0 y `floci-oci` 0.9.1 con Terraform en un contenedor sin salida a internet. Selector de emulador con AWS Emulator, el oficial de AWS (experimental, verificado con 1.0.578): se quedará como opción hasta que acepte `aws_instance` sin `availability_zone`; entonces se evaluará retirar Floci. |
 
 ## 0. Cerrar el contrato antes de desarrollar
 
@@ -88,7 +88,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 **Terminado cuando:** una persona puede iniciar la herramienta, elegir una carpeta y explorar y editar un proyecto sin recargar manualmente la página ni tener que usar un segundo editor.
 
-El editor sugiere tipos, argumentos, valores y referencias de AWS y OCI ([alcance](limitations.md#sugerencias-del-editor)).
+El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google Cloud y OCI ([alcance](limitations.md#sugerencias-del-editor)).
 
 **Límite:** no hay validación con esquemas de proveedores ni refactorización de Terraform. Se evalúan más adelante.
 

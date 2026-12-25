@@ -201,6 +201,25 @@ func FuzzInsertResourceKeepsBytes(f *testing.F) {
 	})
 }
 
+func TestInsertResourceWithBlocksInsideBlocks(t *testing.T) {
+	got, _, err := InsertResource(map[string]string{"main.tf": ""}, "main.tf", NewResource{
+		Type: "google_secret_manager_secret", Name: "db",
+		Attributes: []NewAttribute{{Name: "secret_id", Value: "db"}},
+		Blocks: []NewBlock{{Type: "replication", Blocks: []NewBlock{
+			{Type: "auto"},
+			{Type: "other", Attributes: []NewAttribute{{Name: "x", Value: "1"}}},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "resource \"google_secret_manager_secret\" \"db\" {\n  secret_id = \"db\"\n\n" +
+		"  replication {\n    auto {\n    }\n\n    other {\n      x = \"1\"\n    }\n  }\n}\n"
+	if got != want {
+		t.Fatalf("unexpected content\nwant: %q\n got: %q", want, got)
+	}
+}
+
 func TestInsertResourceWithNestedBlocks(t *testing.T) {
 	spec := NewResource{Type: "oci_core_instance", Name: "web", Attributes: []NewAttribute{
 		{Name: "shape", Value: "VM.Standard.E5.Flex"},
@@ -229,6 +248,8 @@ func TestInsertResourceWithNestedBlocks(t *testing.T) {
 		"repeated attribute": {{Type: "a", Attributes: []NewAttribute{{Name: "x", Value: "1"}, {Name: "x", Value: "2"}}}},
 		"injected block":     {{Type: "a", Attributes: []NewAttribute{{Name: "x", Expression: "1\n}\nresource \"a\" \"b\" {"}}}},
 		"too many":           make([]NewBlock, maxNewBlocks+1),
+		"injected deeper":    {{Type: "a", Blocks: []NewBlock{{Type: "b {\n}\nc"}}}},
+		"too deep":           {{Type: "a", Blocks: []NewBlock{{Type: "b", Blocks: []NewBlock{{Type: "c", Blocks: []NewBlock{{Type: "d"}}}}}}}},
 	} {
 		if _, _, err := InsertResource(files, "main.tf", NewResource{Type: "oci_core_instance", Name: "other", Blocks: blocks}); err == nil {
 			t.Errorf("%s: accepted", name)

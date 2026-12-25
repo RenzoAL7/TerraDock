@@ -3,14 +3,11 @@ package floci
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -54,16 +51,17 @@ func emulatorName(id string) string {
 }
 
 // ValidateAWSEndpoint accepts only an https URL on a loopback address with an
-// explicit port: the emulator writes its CA certificate per port.
+// explicit port: the emulator writes its CA certificate per port. The Floci
+// endpoints for the other clouds follow the same rule.
 func ValidateAWSEndpoint(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.Port() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
-		return "", errors.New("el endpoint de AWS Emulator debe ser una URL https con puerto y sin ruta")
+		return "", errors.New("el endpoint del emulador debe ser una URL https con puerto y sin ruta")
 	}
 	host := u.Hostname()
 	ip := net.ParseIP(host)
 	if !strings.EqualFold(host, "localhost") && !(ip != nil && ip.IsLoopback()) {
-		return "", errors.New("el endpoint de AWS Emulator debe ser local (127.0.0.1 o localhost)")
+		return "", errors.New("el endpoint del emulador debe ser local (127.0.0.1 o localhost)")
 	}
 	return "https://" + u.Host, nil
 }
@@ -93,28 +91,7 @@ func (r *Runner) awsInstance() string {
 
 // awsReachable checks /__admin/health trusting only the emulator's own CA.
 func (r *Runner) awsReachable(ctx context.Context) bool {
-	data, err := os.ReadFile(r.awsCA())
-	if err != nil {
-		return false
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(data) {
-		return false
-	}
-	client := &http.Client{Timeout: 1500 * time.Millisecond, Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-		Proxy:           nil,
-	}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.cfg.AWSEndpoint+"/__admin/health", nil)
-	if err != nil {
-		return false
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	return healthy(ctx, r.cfg.AWSEndpoint+"/__admin/health", r.awsCA(), "")
 }
 
 // startAWS builds the image when missing, replaces TerraDock's container and

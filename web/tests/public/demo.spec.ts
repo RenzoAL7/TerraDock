@@ -284,8 +284,8 @@ test("the diagram and the code follow each other", async ({ page }) => {
   // Moving the reference moves the instance to the other subnet.
   await editor.fill(
     (await editor.inputValue()).replace(
-      "subnet_id = aws_subnet.app.id",
-      "subnet_id = aws_subnet.workers.id",
+      "subnet_id     = aws_subnet.app.id",
+      "subnet_id     = aws_subnet.workers.id",
     ),
   );
   await expect(node(page, "aws_subnet.workers")).toContainText("2 recursos");

@@ -86,6 +86,14 @@ export function buildGraph(
     loose.filter((r) => laneOf(r) === lane).forEach((r) => add(r));
   const edges = relationships
     .filter((e) => byId.has(e.source) && byId.has(e.target))
+    // Everything in Azure names its resource group: those lines would cover
+    // the rest, so they only show for the selected block.
+    .filter(
+      (e) =>
+        byId.get(e.source)!.type !== "azurerm_resource_group" ||
+        e.source === selected ||
+        e.target === selected,
+    )
     .filter((e) => parent(byId.get(e.target)!) !== e.source)
     .map((e) => {
       const active = e.source === selected || e.target === selected;
@@ -132,7 +140,7 @@ export const categoryNames: Record<string, string> = {
   other: "Otros",
 };
 const ACRONYMS = new Set(
-  "acl acm alb api cpe db dhcp dns drg ebs ec2 ecr ecs efs eip eks elb iam ip kms lb nat oci rds s3 sns sqs ssm vcn vnic vpc vpn waf".split(
+  "acl acm alb api cdn cpe db dhcp dns drg ebs ec2 ecr ecs efs eip eks elb iam ip kms lb nat oci sql rds s3 sns sqs ssm vcn vnic vpc vpn waf".split(
     " ",
   ),
 );
@@ -159,6 +167,32 @@ export function shortType(type: string) {
     oci_objectstorage_bucket: "Object Storage bucket",
     oci_mysql_mysql_db_system: "MySQL DB system",
     oci_psql_db_system: "PostgreSQL DB system",
+    azurerm_linux_virtual_machine: "Linux virtual machine",
+    azurerm_windows_virtual_machine: "Windows virtual machine",
+    azurerm_lb: "Load balancer",
+    azurerm_cosmosdb_account: "Cosmos DB account",
+    azurerm_eventhub: "Event Hub",
+    azurerm_kubernetes_cluster: "Kubernetes cluster",
+    azurerm_mssql_database: "SQL database",
+    azurerm_mssql_server: "SQL server",
+    azurerm_mysql_flexible_server: "MySQL server",
+    azurerm_postgresql_flexible_server: "PostgreSQL server",
+    google_bigquery_dataset: "BigQuery dataset",
+    google_bigquery_table: "BigQuery table",
+    google_cloud_run_v2_job: "Cloud Run job",
+    google_cloud_run_v2_service: "Cloud Run service",
+    google_cloudfunctions2_function: "Cloud Run function",
+    google_compute_network: "VPC network",
+    google_compute_subnetwork: "Subnet",
+    google_compute_firewall: "Firewall rule",
+    google_compute_instance: "VM instance",
+    google_container_cluster: "Kubernetes cluster",
+    google_container_node_pool: "Kubernetes node pool",
+    google_pubsub_subscription: "Pub/Sub subscription",
+    google_pubsub_topic: "Pub/Sub topic",
+    google_secret_manager_secret: "Secret",
+    google_sql_database_instance: "Cloud SQL instance",
+    google_storage_bucket: "Cloud Storage bucket",
     variable: "Variable",
     local: "Valor local",
     output: "Salida",
@@ -167,7 +201,7 @@ export function shortType(type: string) {
   };
   if (Object.hasOwn(names, type)) return names[type];
   const words = type
-    .replace(/^aws_|^oci_(?:core_)?/, "")
+    .replace(/^aws_|^azurerm_|^google_(?:compute_)?|^oci_(?:core_)?/, "")
     // The service and the thing share the name: load_balancer_load_balancer.
     .replace(/^(\w+?)_\1(?=_|$)/, "$1")
     .split("_")
@@ -212,9 +246,13 @@ const detailProperties: Partial<Record<Resource["block"], string[]>> = {
 export function cardDetail(r: Resource): string {
   const names = detailProperties[r.block] ?? [
     "instance_type",
+    "machine_type",
     "shape",
+    "size",
+    "sku_name",
     "db_workload",
     "engine",
+    "database_version",
     "bucket_prefix",
     "internal",
   ];
@@ -252,11 +290,17 @@ export function repeatMark(
 export function scopeMeta(r: Resource, childCount: number): [string, string] {
   const find = (...names: string[]) =>
     r.properties.find((p) => names.includes(p.name));
-  const cidr = find("cidr_block", "cidr_blocks"),
+  const cidr = find(
+      "cidr_block",
+      "cidr_blocks",
+      "address_space",
+      "address_prefixes",
+      "ip_cidr_range",
+    ),
     az = find("availability_zone", "availability_domain");
   const addresses = String(cidr?.value ?? cidr?.expression ?? "");
   return [
-    // A VCN has a list of blocks: only the addresses, if they are literal.
+    // A VCN or an Azure network has a list of blocks: only the addresses, if they are literal.
     addresses.startsWith('["') ? addresses.replace(/[[\]"]/g, "") : addresses,
     az
       ? String(az.value ?? az.expression)

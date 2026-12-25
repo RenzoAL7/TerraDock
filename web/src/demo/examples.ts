@@ -1,3 +1,5 @@
+import azureWeb from "./architectures/azure-web.tf?raw";
+import googleApi from "./architectures/google-api.tf?raw";
 import multicloudBackup from "./architectures/multicloud-backup.tf?raw";
 import multicloudDatabase from "./architectures/multicloud-database.tf?raw";
 import multicloudWeb from "./architectures/multicloud-web.tf?raw";
@@ -5,20 +7,20 @@ import serverlessApi from "./architectures/serverless-api.tf?raw";
 
 const network = `# Ejemplo para explorar: no crea infraestructura.
 resource "aws_vpc" "main" {
-  cidr_block = "10.0.0.0/16"
+  cidr_block         = "10.0.0.0/16"
   enable_dns_support = true
 }
 
 resource "aws_subnet" "app" {
-  vpc_id = aws_vpc.main.id
+  vpc_id     = aws_vpc.main.id
   cidr_block = "10.0.1.0/24"
 }
 
 resource "aws_instance" "api" {
-  ami = var.ami_id
+  ami           = var.ami_id
   instance_type = "t3.micro"
-  subnet_id = aws_subnet.app.id
-  tags = { Name = "payments-api" }
+  subnet_id     = aws_subnet.app.id
+  tags          = { Name = "payments-api" }
 }
 
 variable "ami_id" {
@@ -135,15 +137,15 @@ export const examples = [
       network +
       `
 resource "aws_subnet" "workers" {
-  vpc_id = aws_vpc.main.id
+  vpc_id     = aws_vpc.main.id
   cidr_block = "10.0.2.0/24"
 }
 
 resource "aws_instance" "worker" {
-  ami = var.ami_id
+  ami           = var.ami_id
   instance_type = "t3.small"
-  subnet_id = aws_subnet.workers.id
-  tags = { Name = "background-worker" }
+  subnet_id     = aws_subnet.workers.id
+  tags          = { Name = "background-worker" }
 }
 `,
   },
@@ -152,6 +154,18 @@ resource "aws_instance" "worker" {
     name: "Red en Oracle Cloud",
     detail: "Una máquina en su subred, con salida a internet y un bucket.",
     content: oracle,
+  },
+  {
+    id: "azure-web",
+    name: "Web en Azure",
+    detail: "Una máquina con dirección pública y PostgreSQL en privado.",
+    content: azureWeb,
+  },
+  {
+    id: "google-api",
+    name: "API en Google Cloud",
+    detail: "Un contenedor en Cloud Run, con PostgreSQL y archivos.",
+    content: googleApi,
   },
   {
     id: "web-app",

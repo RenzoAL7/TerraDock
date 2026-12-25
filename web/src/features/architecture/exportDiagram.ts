@@ -57,7 +57,7 @@ interface Icons {
 const MARGIN = 40;
 const BAND = 78;
 const SANS = "'Manrope Variable', Manrope, 'Segoe UI', Arial, sans-serif";
-const MONO = "'IBM Plex Mono', Menlo, Consolas, monospace";
+const MONO = "'Geist Mono', Menlo, Consolas, monospace";
 const n = (value: number) => String(Math.round(value * 10) / 10);
 /** Rough width of a text in the card fonts, to place marks after it. */
 const textWidth = (text: string, px: number) => text.length * px * 0.58;

@@ -7,8 +7,9 @@ export type IconResource = Pick<Resource, "type"> &
 /**
  * The official AWS Architecture Icon of each Terraform type, as a file name of
  * `src/assets/aws` (the names of the AWS package). The colored tile of the
- * service is the one people know, so it goes first; the pieces of a VPC have
- * no tile, only an outline.
+ * service is the one people know, so it goes first, in its version with a
+ * gradient, chosen for TerraDock; the pieces of a VPC have no tile, only an
+ * outline.
  */
 const exact: Record<string, string> = {
   aws_acm_certificate: "Arch_AWS-Certificate-Manager_64",

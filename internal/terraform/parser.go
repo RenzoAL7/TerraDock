@@ -86,6 +86,12 @@ func Parse(files map[string]string) Analysis {
 	edgeKeys := map[string]bool{}
 	for i := range decls {
 		d := &decls[i]
+		if d.block.Type == "resource" && d.resource.ParentID == "" {
+			// Read from the block: its own ParentID may already be cleared.
+			if at, exists := byID[networkInterface(d.resource.Type, d.block.Body)]; exists && decls[at].resource.Type == "azurerm_network_interface" {
+				d.resource.ParentID = directParent(decls[at].resource.Type, decls[at].block.Body)
+			}
+		}
 		if d.resource.ParentID != "" {
 			parent, exists := byID[d.resource.ParentID]
 			// Only managed resources can be layout containers. A network (VPC
@@ -251,15 +257,7 @@ func declarationsOf(block *hclsyntax.Block, source []byte, file string, a *Analy
 	if kind == "module" {
 		a.Diagnostics = append(a.Diagnostics, Diagnostic{"warning", fmt.Sprintf("El módulo %s se muestra sin expandir su código interno.", resourceName), file, line})
 	}
-	for _, attr := range parentAttributes(resourceType, block.Body) {
-		if traversal, direct := attr.Expr.(*hclsyntax.ScopeTraversalExpr); direct {
-			// A variable or local value is not a layout container; keep looking.
-			if parentID := referenceID(traversal.Traversal); parentID != "" && !strings.HasPrefix(parentID, "var.") && !strings.HasPrefix(parentID, "local.") {
-				resource.ParentID = parentID
-				break
-			}
-		}
-	}
+	resource.ParentID = directParent(resourceType, block.Body)
 	return []declaration{{resource: resource, block: block, source: source}}
 }
 
@@ -468,15 +466,28 @@ func resourceLabel(block *hclsyntax.Block, fallback string) string {
 
 // isNetwork and isSubnet name the containers of the diagram.
 func isNetwork(resourceType string) bool {
-	return resourceType == "aws_vpc" || resourceType == "oci_core_vcn"
+	return resourceType == "aws_vpc" || resourceType == "oci_core_vcn" || resourceType == "azurerm_virtual_network" || resourceType == "google_compute_network"
 }
 
 func isSubnet(resourceType string) bool {
-	return resourceType == "aws_subnet" || resourceType == "oci_core_subnet"
+	return resourceType == "aws_subnet" || resourceType == "oci_core_subnet" || resourceType == "azurerm_subnet" || resourceType == "google_compute_subnetwork"
+}
+
+// directParent is the container a block names, or "".
+func directParent(resourceType string, body *hclsyntax.Body) string {
+	for _, attr := range parentAttributes(resourceType, body) {
+		if traversal, direct := attr.Expr.(*hclsyntax.ScopeTraversalExpr); direct {
+			// A variable or local value is not a layout container; keep looking.
+			if id := referenceID(traversal.Traversal); id != "" && !strings.HasPrefix(id, "var.") && !strings.HasPrefix(id, "local.") {
+				return id
+			}
+		}
+	}
+	return ""
 }
 
 // parentAttributes lists what can say where a resource is, the closest
-// container first. An OCI instance says its subnet inside a nested block.
+// container first. Some types say their subnet inside a nested block.
 func parentAttributes(resourceType string, body *hclsyntax.Body) []*hclsyntax.Attribute {
 	var found []*hclsyntax.Attribute
 	add := func(from *hclsyntax.Body, name string) {
@@ -485,21 +496,70 @@ func parentAttributes(resourceType string, body *hclsyntax.Body) []*hclsyntax.At
 		}
 	}
 	add(body, "subnet_id")
-	if resourceType == "oci_core_instance" {
+	if place, ok := nestedSubnets[resourceType]; ok {
 		for _, nested := range body.Blocks {
-			if nested.Type == "create_vnic_details" {
-				add(nested.Body, "subnet_id")
+			if nested.Type == place.block {
+				add(nested.Body, place.attribute)
 			}
 		}
 	}
+	add(body, "delegated_subnet_id")
 	add(body, "vpc_id")
 	add(body, "vcn_id")
+	add(body, "virtual_network_name")
+	if strings.HasPrefix(resourceType, "google_") {
+		// Other providers use these names for other things.
+		add(body, "subnetwork")
+		add(body, "network")
+		for _, nested := range body.Blocks {
+			if nested.Type == "network_interface" {
+				add(nested.Body, "network")
+			}
+		}
+	}
 	return found
+}
+
+// nestedSubnets: the block and the argument with the subnet of a type.
+var nestedSubnets = map[string]struct{ block, attribute string }{
+	"oci_core_instance":               {"create_vnic_details", "subnet_id"},
+	"azurerm_application_gateway":     {"gateway_ip_configuration", "subnet_id"},
+	"azurerm_bastion_host":            {"ip_configuration", "subnet_id"},
+	"azurerm_firewall":                {"ip_configuration", "subnet_id"},
+	"azurerm_kubernetes_cluster":      {"default_node_pool", "vnet_subnet_id"},
+	"azurerm_lb":                      {"frontend_ip_configuration", "subnet_id"},
+	"azurerm_network_interface":       {"ip_configuration", "subnet_id"},
+	"azurerm_virtual_network_gateway": {"ip_configuration", "subnet_id"},
+	"google_compute_instance":         {"network_interface", "subnetwork"},
+}
+
+// networkInterface is the first interface of an Azure machine: the machine is
+// where its interface is, and does not name a subnet itself.
+func networkInterface(resourceType string, body *hclsyntax.Body) string {
+	attr := body.Attributes["network_interface_ids"]
+	if attr == nil || (resourceType != "azurerm_linux_virtual_machine" && resourceType != "azurerm_windows_virtual_machine") {
+		return ""
+	}
+	list, ok := attr.Expr.(*hclsyntax.TupleConsExpr)
+	if !ok || len(list.Exprs) == 0 {
+		return ""
+	}
+	first, ok := list.Exprs[0].(*hclsyntax.ScopeTraversalExpr)
+	if !ok {
+		return ""
+	}
+	return referenceID(first.Traversal)
 }
 
 func category(resourceType string) string {
 	if name, oci := strings.CutPrefix(resourceType, "oci_"); oci {
-		return ociCategory(name)
+		return familyCategory(ociCategories, name)
+	}
+	if name, azure := strings.CutPrefix(resourceType, "azurerm_"); azure {
+		return familyCategory(azureCategories, name)
+	}
+	if name, google := strings.CutPrefix(resourceType, "google_"); google {
+		return familyCategory(googleCategories, name)
 	}
 	switch {
 	case strings.HasPrefix(resourceType, "aws_security_group"), strings.HasPrefix(resourceType, "aws_vpc_security_group"), strings.HasPrefix(resourceType, "aws_iam_"):
@@ -519,8 +579,10 @@ func category(resourceType string) string {
 	}
 }
 
+type family struct{ prefix, category string }
+
 // ociCategories: the first prefix that matches, so exceptions go first.
-var ociCategories = []struct{ prefix, category string }{
+var ociCategories = []family{
 	{"core_network_security_group", "security"},
 	{"core_security_list", "security"},
 	{"core_default_security_list", "security"},
@@ -556,8 +618,98 @@ var ociCategories = []struct{ prefix, category string }{
 	{"cloud_guard_", "security"},
 }
 
-func ociCategory(name string) string {
-	for _, family := range ociCategories {
+var azureCategories = []family{
+	{"network_security_", "security"},
+	{"network_interface_security_", "security"},
+	{"subnet_network_security_", "security"},
+	{"application_security_group", "security"},
+	{"application_gateway", "loadbalancer"},
+	{"lb", "loadbalancer"},
+	{"cdn_frontdoor_", "loadbalancer"},
+	{"traffic_manager_", "loadbalancer"},
+	{"virtual_network", "network"},
+	{"local_network_gateway", "network"},
+	{"subnet", "network"},
+	{"network_interface", "network"},
+	{"public_ip", "network"},
+	{"nat_gateway", "network"},
+	{"route", "network"},
+	{"dns_", "network"},
+	{"private_dns_", "network"},
+	{"private_endpoint", "network"},
+	{"linux_", "compute"},
+	{"windows_", "compute"},
+	{"virtual_machine", "compute"},
+	{"service_plan", "compute"},
+	{"static_web_app", "compute"},
+	{"container_", "compute"},
+	{"kubernetes_", "compute"},
+	{"managed_disk", "storage"},
+	{"storage_", "storage"},
+	{"cosmosdb_", "database"},
+	{"mssql_", "database"},
+	{"mysql_", "database"},
+	{"postgresql_", "database"},
+	{"redis_", "database"},
+	{"managed_redis", "database"},
+	{"key_vault", "security"},
+	{"firewall", "security"},
+	{"bastion_", "security"},
+	{"role_", "security"},
+	{"user_assigned_identity", "security"},
+}
+
+var googleCategories = []family{
+	{"compute_firewall", "security"},
+	{"compute_security_policy", "security"},
+	{"compute_ssl_", "security"},
+	{"compute_managed_ssl_", "security"},
+	{"compute_disk", "storage"},
+	{"compute_attached_disk", "storage"},
+	{"compute_image", "storage"},
+	{"compute_snapshot", "storage"},
+	{"compute_backend_", "loadbalancer"},
+	{"compute_region_backend_", "loadbalancer"},
+	{"compute_forwarding_rule", "loadbalancer"},
+	{"compute_global_forwarding_rule", "loadbalancer"},
+	{"compute_target_", "loadbalancer"},
+	{"compute_region_target_", "loadbalancer"},
+	{"compute_url_map", "loadbalancer"},
+	{"compute_region_url_map", "loadbalancer"},
+	{"compute_health_check", "loadbalancer"},
+	{"compute_region_health_check", "loadbalancer"},
+	{"compute_instance", "compute"},
+	{"compute_region_instance", "compute"},
+	{"compute_autoscaler", "compute"},
+	{"compute_region_autoscaler", "compute"},
+	{"compute_", "network"},
+	{"dns_", "network"},
+	{"vpc_access_", "network"},
+	{"service_networking_", "network"},
+	{"app_engine_", "compute"},
+	{"cloud_run_", "compute"},
+	{"cloudfunctions", "compute"},
+	{"container_", "compute"},
+	{"artifact_registry_", "compute"},
+	{"storage_", "storage"},
+	{"filestore_", "storage"},
+	{"sql_", "database"},
+	{"spanner_", "database"},
+	{"alloydb_", "database"},
+	{"bigtable_", "database"},
+	{"bigquery_", "database"},
+	{"firestore_", "database"},
+	{"redis_", "database"},
+	{"memorystore_", "database"},
+	{"kms_", "security"},
+	{"secret_manager_", "security"},
+	{"service_account", "security"},
+	{"iam_", "security"},
+	{"project_iam_", "security"},
+}
+
+func familyCategory(families []family, name string) string {
+	for _, family := range families {
 		if strings.HasPrefix(name, family.prefix) {
 			return family.category
 		}

@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Resource } from "../../lib/types";
 import {
+  azureServerName,
+  googleAccountId,
+  googleName,
   bucketPrefix,
   buildResource,
   candidates,
+  providerOf,
+  referencesOf,
+  storageName,
   suggestName,
   templates,
   validFileName,
@@ -72,6 +78,100 @@ describe("resource templates", () => {
     expect(
       buildResource(template("aws_s3_bucket"), "Static_Assets", {}).attributes,
     ).toEqual([{ name: "bucket_prefix", value: "static-assets-" }]);
+  });
+
+  it("takes the region of an Azure resource from the group that is picked", () => {
+    const network = template("azurerm_virtual_network");
+    const group = { resource_group_name: "azurerm_resource_group.main.name" };
+    expect(buildResource(network, "my_net", group).attributes).toEqual([
+      { name: "name", value: "my-net" },
+      {
+        name: "resource_group_name",
+        expression: "azurerm_resource_group.main.name",
+      },
+      { name: "location", expression: "azurerm_resource_group.main.location" },
+      { name: "address_space", expression: '["10.0.0.0/16"]' },
+    ]);
+    // Nothing picked: neither of the two, instead of half a reference.
+    expect(
+      buildResource(network, "net", {}).attributes.map((a) => a.name),
+    ).toEqual(["name", "address_space"]);
+    expect(
+      buildResource(template("azurerm_subnet"), "app", {
+        virtual_network_name: "azurerm_virtual_network.main.name",
+      }).attributes,
+    ).toContainEqual({
+      name: "resource_group_name",
+      expression: "azurerm_virtual_network.main.resource_group_name",
+    });
+  });
+
+  it("derives names Azure accepts", () => {
+    for (const name of ["files", "_", "Mis_Archivos-2", "x".repeat(64)]) {
+      expect(storageName(name), name).toMatch(/^[a-z0-9]{3,24}$/);
+      expect(azureServerName("kv", name, 24), name).toMatch(
+        /^[a-z](?!.*--)[a-z0-9-]{0,22}[a-z0-9]$/,
+      );
+    }
+    expect(storageName("Mis_Archivos-2")).toBe("stmisarchivos2");
+    expect(azureServerName("psql", "db_main")).toBe("psql-db-main");
+  });
+
+  it("derives names Google Cloud accepts", () => {
+    for (const name of ["web", "_", "9_Mis_Archivos", "a_".repeat(32)]) {
+      expect(googleName(name), name).toMatch(
+        /^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/,
+      );
+      expect(googleAccountId(name), name).toMatch(
+        /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/,
+      );
+    }
+    expect(googleName("9_Mis_Archivos")).toBe("mis-archivos");
+    expect(googleAccountId("app")).toBe("cuenta-app");
+  });
+
+  it("writes blocks inside blocks, and finds the references in them", () => {
+    const machine = template("google_compute_instance");
+    expect(referencesOf(machine).map(({ key }) => key)).toEqual([
+      "network_interface.subnetwork",
+    ]);
+    expect(
+      buildResource(machine, "web", {
+        "network_interface.subnetwork": "google_compute_subnetwork.app.id",
+      }).blocks,
+    ).toEqual([
+      {
+        type: "boot_disk",
+        attributes: [],
+        blocks: [
+          {
+            type: "initialize_params",
+            attributes: [{ name: "image", value: "debian-cloud/debian-13" }],
+          },
+        ],
+      },
+      {
+        type: "network_interface",
+        attributes: [
+          {
+            name: "subnetwork",
+            expression: "google_compute_subnetwork.app.id",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("starts with the cloud the project uses", () => {
+    expect(providerOf([])).toBe("AWS");
+    expect(providerOf([resource("azurerm_subnet.app")])).toBe("Azure");
+    expect(providerOf([resource("google_compute_network.main")])).toBe(
+      "Google Cloud",
+    );
+    expect(providerOf([resource("oci_core_vcn.main")])).toBe("OCI");
+    expect(
+      providerOf([resource("azurerm_subnet.app"), resource("aws_vpc.main")]),
+    ).toBe("AWS");
   });
 
   it("derives a valid bucket_prefix from long names and names starting with _", () => {

@@ -13,11 +13,11 @@ La [guía de la demo pública](browser-demo.md) describe las acciones y la compi
 | Área           | Alcance                                                                                                                                                                                                                         |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Archivos       | Terraform HCL en archivos `.tf` del módulo raíz seleccionado                                                                                                                                                                    |
-| Recursos       | Recursos, fuentes de datos, módulos, variables, locals (un nodo por clave), outputs y proveedores (con alias), con sus referencias; iconos y contenedores propios para AWS y OCI, y representación genérica para el resto |
+| Recursos       | Recursos, fuentes de datos, módulos, variables, locals (un nodo por clave), outputs y proveedores (con alias), con sus referencias; iconos y contenedores propios para AWS, Azure, Google Cloud y OCI, y representación genérica para el resto |
 | Expresiones    | Se conserva la expresión original; no se ejecutan funciones de Terraform ni consultas de proveedores                                                                                                                            |
 | Editor         | Edición de texto y guardado mediante el servicio local                                                                                                                                                                          |
 | Inspector      | Edición limitada a valores literales compatibles; expresiones calculadas en lectura                                                                                                                                             |
-| Crear recursos | Paleta de 9 tipos de AWS y 9 de OCI con sus atributos obligatorios; el bloque se añade al final de un `.tf` existente (como borrador) o en un archivo `.tf` nuevo                                                                             |
+| Crear recursos | Paleta de 9 tipos de cada nube (AWS, Azure, Google Cloud y OCI) con sus atributos obligatorios; el bloque se añade al final de un `.tf` existente (como borrador) o en un archivo `.tf` nuevo                                                                             |
 | Carpetas       | Navegación y apertura dentro de la raíz permitida por `--root`                                                                                                                                                                  |
 | Diagrama       | Vista derivada de la configuración; relaciones estáticas, no estado de ejecución                                                                                                                                                |
 | Ejemplo        | Configuración didáctica para probar la interfaz; sin despliegue AWS verificado                                                                                                                                                  |
@@ -48,7 +48,7 @@ La [guía de la demo pública](browser-demo.md) describe las acciones y la compi
 ## Sugerencias del editor
 
 - Aparecen al escribir y con `Ctrl+Espacio`. `Intro` o `Tab` aceptan y `Esc` cierra. No usan la red: los datos van dentro de TerraDock.
-- Cubren 92 tipos de recurso y consulta de AWS y 74 de OCI, con los argumentos de sus proveedores oficiales; valores de `instance_type`, `instance_class`, `runtime`, `shape`, regiones y otras listas cerradas; y referencias a lo declarado en el proyecto.
+- Cubren 92 tipos de recurso y consulta de AWS, 91 de Azure, 96 de Google Cloud y 74 de OCI, con los argumentos de sus proveedores oficiales; valores de `instance_type`, `instance_class`, `runtime`, `size`, `machine_type`, `shape`, regiones y otras listas cerradas; y referencias a lo declarado en el proyecto.
 - Son una ayuda, no una validación: puedes escribir cualquier otro valor. Que un tamaño aparezca no significa que exista en tu región, con tu motor de base de datos o en el emulador.
 - Son una foto de la documentación de la fecha en que se generaron. Se actualizan con [`scripts/editor-catalog.mjs`](development.md#actualizar-las-sugerencias-del-editor).
 - No completan lo que hay dentro de módulos, de políticas en JSON ni de tipos fuera de esa lista.
@@ -109,7 +109,9 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 - AWS dibuja distinto las subredes públicas y las privadas. TerraDock usa el icono de pública si `map_public_ip_on_launch` es `true` o si su nombre lo dice («public», «pública»), y si no, el de privada. No sigue las tablas de rutas, que es lo que lo decide en AWS.
 - AWS no publica un icono de security group: lleva el escudo genérico de TerraDock.
 - En OCI, las subredes van dentro de su VCN y las instancias dentro de la subred de su `create_vnic_details`. Oracle no tiene un icono de subred: usa el de su tabla de rutas y lista de seguridad, como en su kit. No distingue subredes públicas de privadas. En el tema oscuro los iconos llevan un fondo claro, porque Oracle no permite cambiarles el color.
-- Los demás proveedores (Google Cloud, Azure…) se dibujan con iconos genéricos y sin contenedores.
+- En Azure, las subredes van dentro de su red virtual y las máquinas dentro de la subred de su primera interfaz de red. Las líneas que salen de un grupo de recursos solo se ven al seleccionarlo a él o al otro extremo: casi todo depende de él y taparían el resto.
+- En Google Cloud, las subredes van dentro de su red VPC y las máquinas dentro de la subred de su `network_interface`. Desde 2025 Google solo da un icono propio a sus productos principales: el resto lleva el anterior, en azul, que sigue publicado. No hay uno de subred: usa el de red.
+- Los demás proveedores (Cloudflare, Kubernetes…) se dibujan con iconos genéricos y sin contenedores.
 
 ### Mover las líneas, deshacer y rehacer
 
@@ -123,8 +125,8 @@ Si otra pestaña cambia el proyecto, los borradores conservan su identidad origi
 
 - Se exporta lo mismo que se ve, en el estado en que está: posiciones, contenedores, referencias, el nodo seleccionado, los recursos atenuados por la búsqueda y las marcas del emulador (`+ crear`, `✓ desplegado`…) si la pestaña Emulador las calculó. Los borradores sin guardar se exportan tal como los muestra el diagrama, y la banda superior lo indica.
 - Los valores `(sensible)` siguen ocultos: la tarjeta exportada usa el mismo texto que la del lienzo, y el valor real nunca entra en el archivo. Los nombres, los tipos, los CIDR y los demás literales visibles sí entran: revisa el archivo antes de compartirlo.
-- El SVG se genera desde el modelo del diagrama, no desde la pantalla: incluye los nodos que no están dibujados porque quedan fuera de la vista (con más de 150 recursos solo se dibuja lo visible). Lleva dentro Manrope e IBM Plex Mono (unos 75 KB) para verse igual en cualquier equipo. No incluye la miniatura, la leyenda ni los controles del lienzo.
-- Los iconos de AWS y OCI van dentro del archivo, sin modificar. Si publicas el diagrama, atribúyelos a Amazon Web Services y a Oracle.
+- El SVG se genera desde el modelo del diagrama, no desde la pantalla: incluye los nodos que no están dibujados porque quedan fuera de la vista (con más de 150 recursos solo se dibuja lo visible). Lleva dentro Manrope e Geist Mono (unos 75 KB) para verse igual en cualquier equipo. No incluye la miniatura, la leyenda ni los controles del lienzo.
+- Los iconos de las cuatro nubes van dentro del archivo, con su dibujo original. Si publicas el diagrama, atribúyelos a Amazon Web Services, a Microsoft, a Google y a Oracle.
 - El PNG se dibuja a 2× y se reduce si pasara de unos 16,7 millones de píxeles (o de 16 384 px por lado), para que el navegador pueda generarlo. Un diagrama muy grande sale con menos resolución; el SVG no tiene ese límite.
 - El ancho de los textos se aproxima: un nombre muy largo se recorta en el borde de la tarjeta igual que en el lienzo, pero el corte puede caer en otra letra.
 
@@ -132,7 +134,7 @@ Las propiedades no compatibles se editan desde el código. Una propiedad que ref
 
 ## Fuera de esta entrega
 
-- Ejecutar Terraform fuera del emulador. `init`, `plan`, `apply` y `destroy` solo existen contra Floci o AWS Emulator (experimental), desde la pestaña Emulador y sobre una copia privada (ver [emuladores locales](#emuladores-locales)). No hay ejecución contra cuentas AWS reales ni un `validate` independiente.
+- Ejecutar Terraform fuera del emulador. `init`, `plan`, `apply` y `destroy` solo existen contra Floci o AWS Emulator (experimental), desde la pestaña Emulador y sobre una copia privada (ver [emuladores locales](#emuladores-locales)). No hay ejecución contra cuentas reales ni un `validate` independiente.
 - Importar un plan JSON arbitrario o comparar atributos con un estado Terraform. El plan generado contra el emulador sí se muestra sobre el diagrama.
 - Crear infraestructura mediante conexiones o movimientos del canvas.
 - Análisis completo de seguridad, costos, rutas o impacto de cambios. **Análisis** revisa una lista corta de [buenas prácticas](good-practices.md) mirando solo el código: cumplirlas todas no significa que el proyecto esté listo para producción.
@@ -144,15 +146,33 @@ Las propiedades no compatibles se editan desde el código. Una propiedad que ref
 
 | Emulador                                                           | Endpoint por defecto     | Cómo se inicia                                         |
 | ------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------ |
-| [Floci](https://floci.io)                                          | `http://localhost:4566`  | `floci start` o «Iniciar Floci» en la pestaña Emulador |
+| [Floci](https://floci.io) para AWS                                 | `http://localhost:4566`  | `floci start` o «Iniciar Floci» en la pestaña Emulador |
+| [Floci](https://floci.io/az/) para Azure                           | `https://127.0.0.1:4577` | «Iniciar Floci»; necesita Docker                       |
+| [Floci](https://floci.io/gcp/) para Google Cloud                   | `https://127.0.0.1:4588` | «Iniciar Floci»; necesita Docker                       |
+| [Floci](https://floci.io/oci/) para Oracle Cloud                   | `https://127.0.0.1:4599` | «Iniciar Floci»; necesita Docker                       |
 | [AWS Emulator](https://github.com/aws/aws-emulator) (experimental) | `https://127.0.0.1:9297` | «Iniciar AWS Emulator»; necesita Docker                |
 
-- Los dos emulan solo AWS. Si el proyecto usa `oci`, `google`, `azurerm`, `azuread` o `azapi`, TerraDock no ejecuta Terraform: esos proveedores usarían las credenciales reales guardadas en tu equipo.
+- TerraDock usa los emuladores de las nubes que aparecen en el proyecto, y «Iniciar Floci» arranca los que falten. AWS Emulator solo simula AWS.
+- Si el proyecto, o un módulo suyo, usa `azuread`, `azapi` o `googleworkspace`, TerraDock no ejecuta Terraform: esos proveedores usarían las credenciales reales guardadas en tu equipo.
 - `terradock --emulator aws` arranca con AWS Emulator seleccionado. El selector del panel cambia de emulador y cada uno guarda su plan y su estado por separado.
-- Otro puerto: `--floci-endpoint http://localhost:4567` o `--aws-emulator-endpoint https://127.0.0.1:9300`. Floci acepta loopback o `*.floci.io` (que debe resolver a tu equipo); AWS Emulator, solo `https` en loopback.
+- Otro puerto: `--floci-endpoint http://localhost:4567`, `--floci-azure-endpoint https://127.0.0.1:4578`, `--floci-gcp-endpoint https://127.0.0.1:4589`, `--floci-oci-endpoint https://127.0.0.1:4600` o `--aws-emulator-endpoint https://127.0.0.1:9300`. Floci para AWS acepta loopback o `*.floci.io` (que debe resolver a tu equipo); los demás, solo `https` en loopback.
 - Las variables se leen de `terraform.tfvars` y `*.auto.tfvars`. Las que falten se escriben en el panel y solo viven en memoria.
 - Tras aplicar, los nodos desplegados se marcan `✓ desplegado`. Si los archivos cambian después del plan, hay que generar otro.
 - «Iniciar AWS Emulator» construye una vez la imagen local `terradock/aws-emulator:lts` (AWS no publica una) con su paquete LTS oficial, y arranca el contenedor `terradock-aws-emulator` en `127.0.0.1` con la telemetría desactivada. Para actualizarlo: `docker image rm terradock/aws-emulator:lts` y vuelve a iniciarlo.
+
+### Azure, Google Cloud y Oracle Cloud
+
+Verificado en diciembre de 2026 con `floci/floci-az:0.20.0`, `floci/floci-gcp:0.16.0`, `floci/floci-oci:0.9.1` y los providers `azurerm` 4.81 y 5.16, `google` 8.12 y `oci` 10.1.
+
+- **Sin salida a internet.** Con una de estas nubes en el proyecto, Terraform (`hashicorp/terraform:1.17.3`) se ejecuta en un contenedor. `init` descarga los providers y los módulos; plan, aplicar y destruir van por una red interna de Docker (`terradock-floci`) que solo llega a los emuladores. TerraDock comprueba que esa red no tenga salida antes de usarla.
+- **Todo simulado.** Los emuladores guardan los recursos como datos: no arrancan máquinas, bases de datos ni clústeres, y no tienen acceso a Docker. Sirven para practicar plan, aplicar y destruir, no para conectarte a lo que creas.
+- **Se conserva al reiniciar**, en la caché de TerraDock. Tras reiniciar el de Azure, el plan puede pedir crear otra vez el grupo de recursos.
+- **Azure es lento.** El provider espera unos 10 segundos por recurso y unos 2 minutos por un Key Vault, como con la nube real.
+- **Google Cloud usa un proyecto simulado**, `floci-local`: si el proyecto o la región están en variables, el panel las rellena. Las redes, las reglas y las máquinas tardan unos 10 segundos cada una; el resto es casi inmediato.
+- **Oracle Cloud solo conoce su propio compartimento**, su zona, su espacio de nombres y sus imágenes. Si están en variables, el panel las rellena; si el código lleva un OCID escrito, el emulador lo rechaza. La región siempre es `us-ashburn-1`.
+- **No todo está cubierto.** Floci simula 37 servicios de Azure, 28 de Google Cloud y 27 de OCI. Un tipo sin simular, como `oci_file_storage_file_system`, `google_compute_router` o `google_artifact_registry_repository`, falla al aplicar.
+- **Varias nubes a la vez.** TerraDock conecta tu contenedor de Floci para AWS a la red de los demás. Tiene que estar en el mismo Docker.
+- Los módulos privados que necesiten SSH y tu `TF_CLI_CONFIG_FILE` no están disponibles dentro del contenedor; los `TF_TOKEN_*`, sí, y solo en `init`.
 
 ### Límites de AWS Emulator
 
@@ -170,7 +190,7 @@ Qué partes usan la red está en [ejecución local](#ejecución-local).
 
 Go sirve la aplicación en loopback y la raíz elegida delimita el acceso a proyectos. No está diseñada para exponer el puerto a Internet ni para operar como un servicio multiusuario. El frontend y Monaco forman parte de los assets locales compilados.
 
-En desarrollo se utilizan dos procesos y un proxy de Vite. Las dependencias Go/npm y la instalación inicial de Chromium requieren Internet; analizar y editar la configuración no requiere una cuenta AWS. Abrir, analizar y editar no ejecutan Terraform ni contactan ningún emulador. Solo la pestaña Emulador, mientras está visible o hay una operación en curso, consulta el emulador elegido y lee una vez la versión de Terraform. El endpoint de Floci debe ser de loopback o `*.floci.io` (debe resolver a tu equipo); el de AWS Emulator, `https` en loopback. Plan, aplicar, destruir y «Leer estado» ejecutan `terraform init`, que necesita red para descargar providers la primera vez en cada proyecto, «Iniciar Floci» puede descargar la imagen Docker del emulador si falta, e «Iniciar AWS Emulator» construye una vez su imagen local descargando el paquete LTS oficial (~200 MB) de `downloads.aws.com`. Terraform y la CLI de Floci se ejecutan sin las variables `AWS_*` del usuario y con `CHECKPOINT_DISABLE=1`. De las variables `TF_*`, en plan, aplicar, destruir y «Leer estado» solo se respetan `TF_CLI_CONFIG_FILE` y `TF_TOKEN_*`, para usar mirrors de providers y registros privados. Se ignoran todas las demás, entre ellas `TF_VAR_*` (las variables se leen de los `tfvars` del proyecto o del panel), `TF_DATA_DIR`, `TF_WORKSPACE`, `TF_LOG` y `TF_PLUGIN_CACHE_DIR` (TerraDock usa su propia caché). `terraform version` y `floci start` no reciben ninguna.
+En desarrollo se utilizan dos procesos y un proxy de Vite. Las dependencias Go/npm y la instalación inicial de Chromium requieren Internet; analizar y editar la configuración no requiere una cuenta AWS. Abrir, analizar y editar no ejecutan Terraform ni contactan ningún emulador. Solo la pestaña Emulador, mientras está visible o hay una operación en curso, consulta el emulador elegido y lee una vez la versión de Terraform. El endpoint de Floci debe ser de loopback o `*.floci.io` (debe resolver a tu equipo); el de AWS Emulator, `https` en loopback. Plan, aplicar, destruir y «Leer estado» ejecutan `terraform init`, que necesita red para descargar providers la primera vez en cada proyecto, «Iniciar Floci» puede descargar la imagen Docker del emulador si falta, e «Iniciar AWS Emulator» construye una vez su imagen local descargando el paquete LTS oficial (~200 MB) de `downloads.aws.com`. Con Azure u Oracle Cloud, «Iniciar Floci» y el primer plan descargan además las imágenes de Docker de los emuladores y de Terraform. Terraform, Docker y la CLI de Floci se ejecutan sin las variables `AWS_*`, `ARM_*`, `AZURE_*`, `OCI_*`, `GOOGLE_*`, `GCLOUD_*` ni `CLOUDSDK_*` del usuario y con `CHECKPOINT_DISABLE=1`. De las variables `TF_*`, en plan, aplicar, destruir y «Leer estado» solo se respetan `TF_CLI_CONFIG_FILE` y `TF_TOKEN_*`, para usar mirrors de providers y registros privados. Se ignoran todas las demás, entre ellas `TF_VAR_*` (las variables se leen de los `tfvars` del proyecto o del panel), `TF_DATA_DIR`, `TF_WORKSPACE`, `TF_LOG` y `TF_PLUGIN_CACHE_DIR` (TerraDock usa su propia caché). `terraform version` y `floci start` no reciben ninguna.
 
 ## Estado del roadmap
 

@@ -1,6 +1,6 @@
-/* Shared by the landing and the demo: fonts, color tokens, reset and the few
-   pieces both pages have. Neutral surfaces carry the page. The accent, a muted
-   version of Terraform's violet, only marks links, focus and what is selected. */
+/* Fonts, color tokens and reset of the landing. Neutral surfaces carry the
+   page; the color comes from the icons of the clouds. The accent is the blue
+   the app uses for links, focus and what is selected. */
 @font-face {
   font-family: "Manrope Variable";
   font-style: normal;
@@ -9,7 +9,7 @@
   src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
     format("woff2-variations");
 }
-/* Only for the TerraDock name. */
+/* For the TerraDock name and the headings. */
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
@@ -31,8 +31,8 @@
   --text: #16191f;
   --muted: #4b5361;
   --dim: #636b79;
-  --accent: #51489e;
-  --accent-soft: #f0eff8;
+  --accent: #245a92;
+  --accent-soft: #eaf1f8;
   --action: #1b1f27;
   --action-hover: #353b47;
   --on-action: #ffffff;
@@ -40,18 +40,14 @@
   --ok: #19734c;
   --ok-soft: #eef6f1;
   --warn: #85560b;
-  --warn-soft: #fbf4e6;
-  --warn-line: #ead7ae;
   --bad: #a32c36;
   --bad-soft: #fcf0f1;
-  --bad-line: #eec5c9;
-  --selection: #d9d6f0;
+  --selection: #cfe0f1;
+  --dot: #d3d7de;
   --shadow: 0 1px 2px rgb(22 25 31 / 5%), 0 16px 40px -24px rgb(22 25 31 / 22%);
-  --mono: "IBM Plex Mono", monospace;
-  /* Names that demo/styles.css uses. */
-  --ink: var(--text);
-  --green: var(--ok);
-  --green-dark: var(--accent);
+  --shadow-window:
+    0 1px 2px rgb(22 25 31 / 6%), 0 40px 80px -40px rgb(22 25 31 / 34%);
+  --mono: "Geist Mono", monospace;
 
   font-family: "Manrope Variable", sans-serif;
   color: var(--text);
@@ -72,8 +68,8 @@
   --text: #eceef1;
   --muted: #b2b8c2;
   --dim: #8e95a1;
-  --accent: #b5addf;
-  --accent-soft: #292834;
+  --accent: #92b9e2;
+  --accent-soft: #1d2a38;
   --action: #eceef1;
   --action-hover: #ffffff;
   --on-action: #16191f;
@@ -81,13 +77,12 @@
   --ok: #74c69d;
   --ok-soft: #1b2a24;
   --warn: #e2bd77;
-  --warn-soft: #2a251b;
-  --warn-line: #4d4229;
   --bad: #f0a3aa;
   --bad-soft: #2f1f22;
-  --bad-line: #5b343a;
-  --selection: #47426b;
+  --selection: #2f4a66;
+  --dot: #2b3038;
   --shadow: none;
+  --shadow-window: 0 40px 80px -30px rgb(0 0 0 / 70%);
 }
 
 * {

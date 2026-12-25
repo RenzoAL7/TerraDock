@@ -1,6 +1,6 @@
 /**
  * The values an argument accepts, for the editor to suggest: only closed lists,
- * taken from the documentation of the AWS and OCI providers. The key is the
+ * taken from the documentation of the providers. The key is the
  * argument alone, or after its block when the name means other things
  * elsewhere.
  */
@@ -8,6 +8,21 @@ const VOLUMES = ["gp3", "gp2", "io2", "io1", "st1", "sc1", "standard"];
 const IP_PROTOCOLS = ["tcp", "udp", "icmp", "icmpv6", "-1"];
 const LB_PROTOCOLS = ["HTTP", "HTTPS", "TCP", "TLS", "UDP", "TCP_UDP"];
 const OCI_PROTOCOLS = ["6", "17", "1", "all"];
+const AZURE_ACCESS = ["Allow", "Deny"];
+const AZURE_ALLOCATION = ["Static", "Dynamic"];
+const AZURE_CACHING = ["ReadWrite", "ReadOnly", "None"];
+const AZURE_DIRECTION = ["Inbound", "Outbound"];
+const AZURE_DISKS = ["Standard_LRS", "StandardSSD_LRS", "Premium_LRS"];
+const AZURE_PROTOCOL = ["Tcp", "Udp", "Icmp", "*"];
+const GOOGLE_DISKS = ["pd-standard", "pd-balanced", "pd-ssd"];
+const GOOGLE_IMAGES = [
+  "debian-cloud/debian-13",
+  "debian-cloud/debian-12",
+  "ubuntu-os-cloud/ubuntu-2404-lts-amd64",
+  "rocky-linux-cloud/rocky-linux-9",
+  "cos-cloud/cos-stable",
+];
+const GOOGLE_PROTOCOLS = ["tcp", "udp", "icmp", "all"];
 const OCI_RULE_ENDS = [
   "CIDR_BLOCK",
   "NETWORK_SECURITY_GROUP",
@@ -90,6 +105,92 @@ export const values: Record<string, string[]> = {
   ],
   "oci_objectstorage_bucket.storage_tier": ["Standard", "Archive"],
   "oci_objectstorage_bucket.versioning": ["Enabled", "Disabled"],
+
+  "google_artifact_registry_repository.format": [
+    "DOCKER",
+    "NPM",
+    "MAVEN",
+    "PYTHON",
+    "APT",
+    "YUM",
+    "GO",
+  ],
+  "google_bigquery_dataset.location": ["US", "EU"],
+  "google_cloud_run_v2_service.ingress": [
+    "INGRESS_TRAFFIC_ALL",
+    "INGRESS_TRAFFIC_INTERNAL_ONLY",
+    "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+  ],
+  "google_compute_address.address_type": ["EXTERNAL", "INTERNAL"],
+  "google_compute_disk.type": GOOGLE_DISKS,
+  "google_compute_firewall.allow.protocol": GOOGLE_PROTOCOLS,
+  "google_compute_firewall.deny.protocol": GOOGLE_PROTOCOLS,
+  "google_compute_firewall.direction": ["INGRESS", "EGRESS"],
+  "google_compute_instance.boot_disk.initialize_params.image": GOOGLE_IMAGES,
+  "google_compute_instance.boot_disk.initialize_params.type": GOOGLE_DISKS,
+  "google_compute_instance_template.disk.source_image": GOOGLE_IMAGES,
+  "google_compute_network.routing_mode": ["REGIONAL", "GLOBAL"],
+  "google_dns_managed_zone.visibility": ["public", "private"],
+  "google_firestore_database.type": ["FIRESTORE_NATIVE", "DATASTORE_MODE"],
+  "google_sql_database_instance.database_version": [
+    "POSTGRES_18",
+    "POSTGRES_17",
+    "POSTGRES_16",
+    "MYSQL_8_4",
+    "MYSQL_8_0",
+    "SQLSERVER_2022_STANDARD",
+  ],
+  "google_sql_database_instance.settings.availability_type": [
+    "ZONAL",
+    "REGIONAL",
+  ],
+  "google_sql_database_instance.settings.edition": [
+    "ENTERPRISE",
+    "ENTERPRISE_PLUS",
+  ],
+  "google_sql_database_instance.settings.tier": ["db-f1-micro", "db-g1-small"],
+  "google_storage_bucket.location": ["US", "EU", "ASIA"],
+  "google_storage_bucket.public_access_prevention": ["enforced", "inherited"],
+  "google_storage_bucket.storage_class": [
+    "STANDARD",
+    "NEARLINE",
+    "COLDLINE",
+    "ARCHIVE",
+  ],
+
+  "azurerm_container_registry.sku": ["Basic", "Standard", "Premium"],
+  "azurerm_key_vault.sku_name": ["standard", "premium"],
+  "azurerm_lb.sku": ["Standard", "Gateway"],
+  "azurerm_linux_virtual_machine.os_disk.caching": AZURE_CACHING,
+  "azurerm_linux_virtual_machine.os_disk.storage_account_type": AZURE_DISKS,
+  "azurerm_managed_disk.storage_account_type": AZURE_DISKS,
+  "azurerm_network_interface.ip_configuration.private_ip_address_allocation":
+    AZURE_ALLOCATION,
+  "azurerm_network_security_group.security_rule.access": AZURE_ACCESS,
+  "azurerm_network_security_group.security_rule.direction": AZURE_DIRECTION,
+  "azurerm_network_security_group.security_rule.protocol": AZURE_PROTOCOL,
+  "azurerm_network_security_rule.access": AZURE_ACCESS,
+  "azurerm_network_security_rule.direction": AZURE_DIRECTION,
+  "azurerm_network_security_rule.protocol": AZURE_PROTOCOL,
+  "azurerm_postgresql_flexible_server.version": ["18", "17", "16", "15", "14"],
+  "azurerm_public_ip.allocation_method": AZURE_ALLOCATION,
+  "azurerm_service_plan.os_type": ["Linux", "Windows"],
+  "azurerm_storage_account.account_replication_type": [
+    "LRS",
+    "ZRS",
+    "GRS",
+    "RAGRS",
+    "GZRS",
+    "RAGZRS",
+  ],
+  "azurerm_storage_account.account_tier": ["Standard", "Premium"],
+  "azurerm_storage_container.container_access_type": [
+    "private",
+    "blob",
+    "container",
+  ],
+  "azurerm_windows_virtual_machine.os_disk.caching": AZURE_CACHING,
+  "azurerm_windows_virtual_machine.os_disk.storage_account_type": AZURE_DISKS,
 };
 
 /** What a value stands for, when it does not say it by itself. */
@@ -112,6 +213,46 @@ export const meanings: Record<string, string> = {
   DW: "Análisis de datos",
   AJD: "Documentos JSON",
   APEX: "Aplicaciones de APEX",
+  "azurerm:*": "Todos los protocolos",
+  all: "Todos los protocolos",
+  EXTERNAL: "Se llega desde internet",
+  INTERNAL: "Solo dentro de la red",
+  INGRESS_TRAFFIC_ALL: "Desde internet",
+  INGRESS_TRAFFIC_INTERNAL_ONLY: "Solo desde tus redes",
+  INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER: "Tus redes y el balanceador",
+  "pd-standard": "Disco HDD",
+  "pd-balanced": "Disco SSD",
+  "pd-ssd": "Disco SSD rápido",
+  "google:US": "Varias regiones de Estados Unidos",
+  "google:EU": "Varias regiones de la Unión Europea",
+  "google:ASIA": "Varias regiones de Asia",
+  "db-f1-micro": "Compartida · 0,6 GB",
+  "db-g1-small": "Compartida · 1,7 GB",
+  ZONAL: "En una sola zona",
+  "google:REGIONAL": "Con copia en otra zona",
+  enforced: "Nunca público",
+  inherited: "Según la organización",
+  NEARLINE: "Se lee una vez al mes",
+  COLDLINE: "Se lee una vez al trimestre",
+  ARCHIVE: "Se lee una vez al año",
+  Allow: "Deja pasar",
+  Deny: "Bloquea",
+  Inbound: "Tráfico que entra",
+  Outbound: "Tráfico que sale",
+  Static: "Siempre la misma dirección",
+  Dynamic: "La asigna Azure",
+  LRS: "Tres copias en un centro de datos",
+  ZRS: "Copias en tres zonas de la región",
+  GRS: "Copias también en otra región",
+  RAGRS: "En otra región, que se puede leer",
+  GZRS: "Tres zonas y otra región",
+  RAGZRS: "Tres zonas y otra región, que se puede leer",
+  Standard_LRS: "Disco HDD",
+  StandardSSD_LRS: "Disco SSD",
+  Premium_LRS: "Disco SSD rápido",
+  private: "Nadie sin identificarse",
+  blob: "Cualquiera puede leer cada archivo",
+  container: "Cualquiera puede leer y listar",
   application: "Web: HTTP y HTTPS",
   network: "TCP, UDP y TLS",
 };
@@ -171,6 +312,59 @@ export const targets: Record<string, [type: string, output: string][]> = {
   "oci:vault_id": [["oci_kms_vault", "id"]],
   "oci:vcn_id": [["oci_core_vcn", "id"]],
   "oci:volume_id": [["oci_core_volume", "id"]],
+
+  "google:backend_service": [["google_compute_backend_service", "id"]],
+  "google:bucket": [["google_storage_bucket", "name"]],
+  "google:cluster": [["google_container_cluster", "id"]],
+  "google:crypto_key": [["google_kms_crypto_key", "id"]],
+  "google:dataset_id": [["google_bigquery_dataset", "dataset_id"]],
+  "google:instance": [["google_sql_database_instance", "name"]],
+  "google:key_ring": [["google_kms_key_ring", "id"]],
+  "google:managed_zone": [["google_dns_managed_zone", "name"]],
+  "google:nat_ip": [["google_compute_address", "address"]],
+  "google:network": [["google_compute_network", "id"]],
+  "google:private_network": [["google_compute_network", "id"]],
+  "google:project": [["data.google_project", "project_id"]],
+  "google:router": [["google_compute_router", "name"]],
+  "google:secret": [["google_secret_manager_secret", "id"]],
+  "google:service_account": [["google_service_account", "email"]],
+  "google:subnetwork": [["google_compute_subnetwork", "id"]],
+  "google:topic": [["google_pubsub_topic", "id"]],
+  "google_compute_attached_disk.disk": [["google_compute_disk", "id"]],
+  "google_compute_attached_disk.instance": [["google_compute_instance", "id"]],
+  "google_service_account_iam_member.service_account_id": [
+    ["google_service_account", "name"],
+  ],
+  "google_service_account_key.service_account_id": [
+    ["google_service_account", "name"],
+  ],
+
+  "azurerm:backend_address_pool_id": [
+    ["azurerm_lb_backend_address_pool", "id"],
+  ],
+  "azurerm:delegated_subnet_id": [["azurerm_subnet", "id"]],
+  "azurerm:key_vault_id": [["azurerm_key_vault", "id"]],
+  "azurerm:loadbalancer_id": [["azurerm_lb", "id"]],
+  "azurerm:location": [["azurerm_resource_group", "location"]],
+  "azurerm:nat_gateway_id": [["azurerm_nat_gateway", "id"]],
+  "azurerm:network_interface_id": [["azurerm_network_interface", "id"]],
+  "azurerm:network_interface_ids": [["azurerm_network_interface", "id"]],
+  "azurerm:network_security_group_id": [
+    ["azurerm_network_security_group", "id"],
+  ],
+  "azurerm:network_security_group_name": [
+    ["azurerm_network_security_group", "name"],
+  ],
+  "azurerm:public_ip_address_id": [["azurerm_public_ip", "id"]],
+  "azurerm:resource_group_name": [["azurerm_resource_group", "name"]],
+  "azurerm:route_table_id": [["azurerm_route_table", "id"]],
+  "azurerm:service_plan_id": [["azurerm_service_plan", "id"]],
+  "azurerm:storage_account_id": [["azurerm_storage_account", "id"]],
+  "azurerm:subnet_id": [["azurerm_subnet", "id"]],
+  "azurerm:tenant_id": [["data.azurerm_client_config", "tenant_id"]],
+  "azurerm:virtual_network_id": [["azurerm_virtual_network", "id"]],
+  "azurerm:virtual_network_name": [["azurerm_virtual_network", "name"]],
+  "azurerm:vnet_subnet_id": [["azurerm_subnet", "id"]],
 };
 /** Arguments that take a list, so a lone reference goes in brackets. */
 export const LISTS =

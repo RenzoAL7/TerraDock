@@ -1,0 +1,23 @@
+Google Cloud icons
+==================
+
+The Google Cloud icons in TerraDock are the official ones published by Google.
+Copyright (c) Google LLC.
+
+Source: core-products-icons.zip (icons of the main products, 2025) and
+google-cloud-legacy-icons.zip (the other services), from
+https://cloud.google.com/icons
+
+Google offers them there "for your diagrams, technical documentation, and
+more". The packages do not include a license. TerraDock uses them for that: to
+draw the architecture diagram of a Terraform project, next to the name of each
+service. They are not covered by the MIT license of TerraDock and do not
+represent TerraDock itself.
+
+The files are the originals, with their original names: not cropped, rotated,
+recolored or distorted. The packages include more icons than the ones copied
+here.
+
+Google Cloud and the names of its products are trademarks of Google LLC.
+TerraDock is an independent project: it is not affiliated with, sponsored or
+endorsed by Google.

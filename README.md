@@ -66,8 +66,8 @@ TerraDock solo puede abrir la carpeta elegida y escucha solo en `127.0.0.1`. Tus
 - **Entender lo que ves.** Al elegir un recurso, el inspector dice en una o dos frases qué es y para qué sirve. **Saber más** explica sus propiedades, por qué está conectado con otros y enlaza la documentación oficial.
 - **Editar en ambos sentidos, en tiempo real.** El código, el inspector y cualquier otro editor (VS Code, vim…) actualizan el diagrama al instante, también con cientos de recursos ([mediciones](docs/performance.md)).
 - **Escribir con ayuda.** El editor sugiere mientras escribes, como VS Code: al poner `t3.` se despliegan sus tamaños con CPU y memoria, y también tipos de recurso, atributos y referencias a lo que ya declaraste. `Ctrl+Espacio` abre la lista.
-- **AWS y Oracle Cloud (OCI)** con los iconos oficiales de cada servicio.
-- **Crear recursos desde el diagrama** con los tipos más comunes de AWS y OCI y sus atributos obligatorios.
+- **AWS, Azure, Google Cloud y Oracle Cloud (OCI)** con los iconos oficiales de cada servicio.
+- **Crear recursos desde el diagrama** con los tipos más comunes de las cuatro nubes y sus atributos obligatorios.
 - **Un diagrama que no se descoloca.** Se ordena por capas al abrir; mientras editas, nada cambia de sitio. **Ordenar** lo reordena cuando quieras. Las líneas rodean los recursos, y puedes arrastrarlas a otro sitio.
 - **Deshacer y rehacer** lo que haces en el diagrama: mover, ordenar, crear un recurso o cambiar una propiedad (`⌘Z` y `⇧⌘Z`, o `Ctrl+Z` y `Ctrl+Y`).
 - **Encontrar todo desde el teclado.** `⌘K` (`Ctrl+K` en Windows y Linux) busca recursos, archivos y acciones; `1`–`5` cambian de vista, `N` crea un recurso y `?` abre la ayuda.
@@ -82,16 +82,17 @@ El diagrama muestra la **configuración declarada**, no lo que existe en tu cuen
 
 ## Desplegar en un emulador local (opcional)
 
-La pestaña **Emulador** ejecuta `terraform plan`, `apply` y `destroy` contra un AWS simulado en tu equipo, sin tocar una cuenta real.
+La pestaña **Emulador** ejecuta `terraform plan`, `apply` y `destroy` contra AWS, Azure, Google Cloud y Oracle Cloud simulados en tu equipo, sin tocar una cuenta real. Un mismo proyecto puede usar varias nubes.
 
-| Emulador                                                           | Qué es                     | Necesitas                                      |
-| ------------------------------------------------------------------ | -------------------------- | ---------------------------------------------- |
-| [Floci](https://floci.io) (por defecto)                            | Emulador de código abierto | Docker, la CLI de Floci y Terraform u OpenTofu |
-| [AWS Emulator](https://github.com/aws/aws-emulator) (experimental) | Emulador oficial de AWS    | Docker y Terraform u OpenTofu                  |
+| Emulador                                                           | Nube               | Necesitas                                      |
+| ------------------------------------------------------------------ | ------------------ | ---------------------------------------------- |
+| [Floci](https://floci.io) (por defecto)                            | AWS                | Docker, la CLI de Floci y Terraform u OpenTofu |
+| [Floci](https://floci.io)                                          | Azure, Google Cloud y Oracle Cloud | Docker                                         |
+| [AWS Emulator](https://github.com/aws/aws-emulator) (experimental) | AWS                | Docker y Terraform u OpenTofu                  |
 
 - El plan marca cada nodo: `+ crear`, `~ actualizar`, `± reemplazar` o `− eliminar`. «Aplicar» ejecuta exactamente el plan revisado.
-- Solo proyectos de AWS: si el código usa otra nube, como OCI, no se ejecuta.
-- Terraform trabaja sobre una **copia privada** de tus archivos, sin tus credenciales `AWS_*` reales. Tu carpeta no se modifica.
+- Con Azure, Google Cloud u Oracle Cloud, Terraform se ejecuta en un contenedor **sin salida a internet**: no puede llegar a tu cuenta.
+- Terraform trabaja sobre una **copia privada** de tus archivos, sin tus credenciales reales. Tu carpeta no se modifica.
 - Editar y ver el diagrama nunca ejecutan Terraform ni contactan el emulador.
 
 Detalles de red, variables y límites de cada emulador en [compatibilidad y límites](docs/limitations.md#emuladores-locales).
@@ -120,7 +121,9 @@ Más: [arquitectura](docs/architecture.md) · [desarrollo y pruebas](docs/develo
 [MIT](LICENSE), salvo los iconos y logos de terceros, que son de sus dueños:
 
 - **AWS:** los [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) oficiales, sin modificar ([origen y condiciones](web/src/assets/aws/aws-icons-license.txt)).
+- **Azure:** los [iconos de arquitectura](https://learn.microsoft.com/es-es/azure/architecture/icons/) oficiales, sin modificar ([origen y condiciones](web/src/assets/azure/azure-icons-license.txt)).
+- **Google Cloud:** los [iconos](https://cloud.google.com/icons) oficiales, sin modificar ([origen y condiciones](web/src/assets/google/google-cloud-icons-license.txt)).
 - **OCI:** los iconos oficiales del [kit de diagramas de Oracle](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm), convertidos a SVG sin cambiar formas ni colores ([origen y condiciones](web/src/assets/oci/oci-icons-license.txt)).
 - **Sistemas operativos:** los logos de la página de descarga ([origen y condiciones](web/src/assets/os/os-logos-license.txt)).
 
-TerraDock es un proyecto independiente, sin afiliación con Amazon Web Services ni HashiCorp.
+TerraDock es un proyecto independiente, sin afiliación con Amazon Web Services, Microsoft, Google, Oracle ni HashiCorp.

@@ -15,6 +15,7 @@ import type {
   EmulatorId,
   FlociJob,
   FlociStatus,
+  FlociVariable,
   Resource,
 } from "../../lib/types";
 import { markStyle } from "../architecture/diagramIcons";
@@ -45,8 +46,11 @@ function nextStep(
 ): string {
   if (!status) return "Comprobando el emulador y Terraform…";
   if (running) return "Hay una operación en curso.";
+  if (status.blocked) return "Este proyecto no se puede desplegar en local.";
   if (!status.terraform)
-    return "Instala Terraform u OpenTofu y vuelve a esta pestaña.";
+    return status.isolated
+      ? "Instala Docker y vuelve a esta pestaña."
+      : "Instala Terraform u OpenTofu y vuelve a esta pestaña.";
   if (!status.reachable)
     return status.canStart
       ? `Inicia ${name} para poder generar un plan.`
@@ -119,7 +123,7 @@ export function DeployPanel({
   const current = emulators.find((e) => e.id === status?.emulator);
   const name = current?.name ?? "Emulador";
   const plan = status?.plan;
-  const ready = !!status?.reachable && !!status.terraform;
+  const ready = !!status?.reachable && !!status.terraform && !status.blocked;
   const counts = plan?.counts ?? {};
   const freshPlan = !!plan && !plan.stale;
   const changes = Object.entries(plan?.changes ?? {}).sort(
@@ -128,21 +132,43 @@ export function DeployPanel({
   );
   const shown = new Set(resources.map((r) => r.id));
   const variables = status?.variables ?? [];
+  // What the person writes wins, even when they empty the field.
+  const valueOf = (v: FlociVariable) =>
+    values[v.name] ?? (v.required && !v.provided ? v.suggestion : "") ?? "";
   const missing = variables.filter(
-    (v) => v.required && !v.provided && !values[v.name]?.trim(),
+    (v) => v.required && !v.provided && !valueOf(v).trim(),
   );
   const entered = Object.fromEntries(
-    Object.entries(values).filter(([, v]) => v.trim()),
+    variables.map((v) => [v.name, valueOf(v)]).filter(([, v]) => v.trim()),
   );
+  // One row for each cloud of the project; a single one is just the emulator.
+  const checks =
+    status && status.clouds.length > 0
+      ? status.clouds.map((cloud) => ({
+          ...cloud,
+          name:
+            status.clouds.length > 1 || cloud.id !== "aws"
+              ? `${name} · ${cloud.name}`
+              : name,
+        }))
+      : [
+          {
+            id: "emulator",
+            name,
+            endpoint: status?.endpoint ?? "",
+            reachable: !!status?.reachable,
+          },
+        ];
+  const firstDown = checks.find((check) => !check.reachable);
   return (
     <div className="page-content">
       <div className="page-inner">
         <header className="page-header">
           <h2>Despliegue local</h2>
           <p>
-            Prueba tu Terraform contra un AWS simulado. Se ejecuta sobre una
-            copia privada de los archivos guardados: tu carpeta y tu cuenta real
-            de AWS no se tocan.
+            Prueba tu Terraform contra AWS, Azure, Google Cloud y Oracle Cloud
+            simulados en tu equipo. Se ejecuta sobre una copia privada de los
+            archivos guardados: tu carpeta y tus cuentas reales no se tocan.
           </p>
         </header>
         {emulators.length > 1 && (
@@ -172,36 +198,45 @@ export function DeployPanel({
           </div>
         )}
         <section className="deploy-status">
-          <div className={`deploy-check ${status?.reachable ? "ok" : ""}`}>
-            <i />
-            <div>
-              <strong>{name}</strong>
-              <span>
-                {status
-                  ? status.reachable
-                    ? `Conectado · ${status.endpoint}`
-                    : `Sin respuesta en ${status.endpoint}`
-                  : "Comprobando…"}
-              </span>
+          {checks.map((check) => (
+            <div
+              key={check.id}
+              className={`deploy-check ${check.reachable ? "ok" : ""}`}
+            >
+              <i />
+              <div>
+                <strong>{check.name}</strong>
+                <span>
+                  {status
+                    ? check.reachable
+                      ? `Conectado · ${check.endpoint}`
+                      : `Sin respuesta en ${check.endpoint}`
+                    : "Comprobando…"}
+                </span>
+              </div>
+              {status?.canStart && !status.blocked && check === firstDown && (
+                <button
+                  className="button-primary"
+                  disabled={running}
+                  onClick={() => onRun("start")}
+                >
+                  <Power size={14} /> Iniciar {name}
+                </button>
+              )}
             </div>
-            {status && !status.reachable && status.canStart && (
-              <button
-                className="button-primary"
-                disabled={running}
-                onClick={() => onRun("start")}
-              >
-                <Power size={14} /> Iniciar {name}
-              </button>
-            )}
-          </div>
+          ))}
           <div className={`deploy-check ${status?.terraform ? "ok" : ""}`}>
             <i />
             <div>
               <strong>Terraform</strong>
               <span>
-                {status?.terraform
-                  ? `v${status.terraformVersion || "?"} · ${status.terraform}`
-                  : "No se encontró terraform ni tofu en el PATH"}
+                {status?.isolated
+                  ? status.terraform
+                    ? `v${status.terraformVersion} · en un contenedor sin internet`
+                    : "No se encontró Docker en el PATH"
+                  : status?.terraform
+                    ? `v${status.terraformVersion || "?"} · ${status.terraform}`
+                    : "No se encontró terraform ni tofu en el PATH"}
               </span>
             </div>
           </div>
@@ -221,9 +256,21 @@ export function DeployPanel({
 
         {status?.emulator === "floci" && (
           <p className="field-note" data-testid="emulator-note">
-            Floci no emula todos los servicios ni tipos de AWS (por ejemplo,
-            solo algunos tipos de instancia). Si un apply falla a mitad,
-            «Destruir» elimina lo que se creó.
+            {status.isolated ? (
+              <>
+                Azure, Google Cloud y Oracle Cloud se simulan en Docker, sin
+                arrancar máquinas ni bases de datos reales. La primera vez
+                descarga sus imágenes. Cada recurso de Azure, y cada máquina o
+                red de Google Cloud, tarda unos 10 segundos; un Key Vault, 2
+                minutos.
+              </>
+            ) : (
+              <>
+                Floci no emula todos los servicios ni tipos de AWS (por ejemplo,
+                solo algunos tipos de instancia).
+              </>
+            )}{" "}
+            Si un apply falla a mitad, «Destruir» elimina lo que se creó.
           </p>
         )}
         {status?.emulator === "aws" && (
@@ -239,6 +286,15 @@ export function DeployPanel({
               <code>engine_version</code>. Si un apply falla a mitad, «Destruir»
               elimina lo que se creó.
             </span>
+          </p>
+        )}
+        {status?.blocked && (
+          <p
+            className="field-note deploy-warning"
+            role="alert"
+            data-testid="deploy-blocked"
+          >
+            <TriangleAlert size={13} /> {status.blocked}.
           </p>
         )}
         {hasUnsaved && (
@@ -271,15 +327,18 @@ export function DeployPanel({
             {variables.map((v) => (
               <label
                 key={v.name}
-                className={`deploy-variable ${v.required && !v.provided && !values[v.name] ? "missing" : ""}`}
+                className={`deploy-variable ${missing.includes(v) ? "missing" : ""}`}
               >
                 <span>
                   <code>{v.name}</code>
                   {v.description && <small>{v.description}</small>}
+                  {v.suggestion && valueOf(v) === v.suggestion && (
+                    <small>Valor propio del emulador</small>
+                  )}
                 </span>
                 <input
                   aria-label={`Variable ${v.name}`}
-                  value={values[v.name] ?? ""}
+                  value={valueOf(v)}
                   placeholder={
                     v.provided
                       ? "Definida"
@@ -411,7 +470,8 @@ export function DeployPanel({
           >
             <p className="dialog-intro">
               Se eliminarán del emulador los {status?.deployed.length} recursos
-              de este proyecto. No afecta a tus archivos ni a AWS.
+              de este proyecto. No afecta a tus archivos ni a tus cuentas
+              reales.
             </p>
             <div className="dialog-footer">
               <button

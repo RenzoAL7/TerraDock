@@ -64,6 +64,8 @@ func TestParsePlanSummarizesActionsPerResource(t *testing.T) {
 	}
 }
 
+var flociTarget = Target{Emulator: EmulatorFloci, Endpoint: "http://localhost:4566"}
+
 func TestParseStateListsManagedRootResources(t *testing.T) {
 	ids, err := ParseState([]byte(`{"values":{"root_module":{"resources":[
 	 {"address":"aws_vpc.main","mode":"managed"},{"address":"aws_subnet.a[0]","mode":"managed"},
@@ -100,11 +102,11 @@ resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }
 	if err := os.WriteFile(filepath.Join(dir, "terraform.tfstate"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	layout, err := Stage(dir, files, "http://localhost:4566", "", nil, nil)
+	layout, err := Stage(dir, files, flociTarget, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if layout.GeneratedProvider || strings.Join(layout.Aliases, ",") != ",use1" {
+	if found := layout.Providers[cloudAWS]; len(found) != 2 || found[0].Alias != "" || found[1].Alias != "use1" {
 		t.Fatalf("layout = %+v", layout)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "stale.tf")); !os.IsNotExist(err) {
@@ -127,20 +129,20 @@ resource "aws_vpc" "main" { cidr_block = "10.0.0.0/16" }
 
 func TestStageGeneratesProviderAndRejectsUnsupportedConfig(t *testing.T) {
 	dir := t.TempDir()
-	layout, err := Stage(dir, map[string]string{"main.tf": `resource "aws_s3_bucket" "b" {}`}, "http://localhost:4566", "", nil, nil)
-	if err != nil || !layout.GeneratedProvider {
+	layout, err := Stage(dir, map[string]string{"main.tf": `resource "aws_s3_bucket" "b" {}`}, flociTarget, nil, nil)
+	if err != nil || !layout.Generated(cloudAWS) {
 		t.Fatalf("expected generated provider: %+v %v", layout, err)
 	}
 	if body, err := os.ReadFile(filepath.Join(dir, providerFile)); err != nil || !strings.Contains(string(body), `region = "us-east-1"`) {
 		t.Fatal("provider file not generated")
 	}
-	if _, err := Stage(dir, map[string]string{"main.tf": "terraform {\n cloud {}\n}\n"}, "http://localhost:4566", "", nil, nil); err == nil {
+	if _, err := Stage(dir, map[string]string{"main.tf": "terraform {\n cloud {}\n}\n"}, flociTarget, nil, nil); err == nil {
 		t.Fatal("cloud block must be rejected")
 	}
-	if _, err := Stage(dir, map[string]string{"main.tf": `resource "x" {`}, "http://localhost:4566", "", nil, nil); err == nil {
+	if _, err := Stage(dir, map[string]string{"main.tf": `resource "x" {`}, flociTarget, nil, nil); err == nil {
 		t.Fatal("invalid HCL must be rejected")
 	}
-	if _, err := Stage(dir, map[string]string{overrideFile: ""}, "http://localhost:4566", "", nil, nil); err == nil {
+	if _, err := Stage(dir, map[string]string{overrideFile: ""}, flociTarget, nil, nil); err == nil {
 		t.Fatal("reserved file names must be rejected")
 	}
 }
@@ -191,7 +193,7 @@ variable "count_n" {}
 		t.Errorf("size/count = %+v %+v", byName["size"], byName["count_n"])
 	}
 	dir := t.TempDir()
-	if _, err := Stage(dir, files, "http://localhost:4566", "", tfvars, map[string]string{"ami_id": "ami-123", "count_n": "3"}); err != nil {
+	if _, err := Stage(dir, files, flociTarget, tfvars, map[string]string{"ami_id": "ami-123", "count_n": "3"}); err != nil {
 		t.Fatal(err)
 	}
 	if body, _ := os.ReadFile(filepath.Join(dir, "terraform.tfvars")); string(body) != "count_n = 2" {

@@ -90,13 +90,15 @@ Si Go no está en `PATH`, puedes indicar su ejecutable con `make check GO=/ruta/
 
 ## Actualizar las sugerencias del editor
 
-`web/src/features/editor/catalog.json` se genera; no se edita a mano. Hace falta Terraform, Node.js y red. En una carpeta vacía, con un `main.tf` que pida los dos proveedores:
+`web/src/features/editor/catalog.json` se genera; no se edita a mano. Hace falta Terraform, Node.js y red. En una carpeta vacía, con un `main.tf` que pida los cuatro proveedores:
 
 ```hcl
 terraform {
   required_providers {
-    aws = { source = "hashicorp/aws" }
-    oci = { source = "oracle/oci" }
+    aws     = { source = "hashicorp/aws" }
+    azurerm = { source = "hashicorp/azurerm" }
+    google  = { source = "hashicorp/google" }
+    oci     = { source = "oracle/oci" }
   }
 }
 ```

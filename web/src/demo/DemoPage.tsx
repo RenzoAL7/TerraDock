@@ -63,6 +63,7 @@ import type { Analysis, DemoRequest, DemoResponse } from "./types";
 import parserLicensesUrl from "./generated/parser-licenses.txt?url";
 import layoutLicensesUrl from "../features/architecture/layout/layout-licenses.txt?url";
 import awsIconsLicenseUrl from "../assets/aws/aws-icons-license.txt?url";
+import azureIconsLicenseUrl from "../assets/azure/azure-icons-license.txt?url";
 import ociIconsLicenseUrl from "../assets/oci/oci-icons-license.txt?url";
 import fontLicensesUrl from "../landing/font-licenses.txt?url";
 
@@ -704,7 +705,7 @@ export function DemoPage() {
                     <h2>Despliegue local</h2>
                     <p>
                       En la app puedes generar un plan, aplicarlo y destruirlo
-                      en un AWS simulado en tu equipo, sin tocar tu cuenta ni
+                      en nubes simuladas en tu equipo, sin tocar tu cuenta ni
                       recibir facturas. El diagrama marca lo que cambiaría.
                     </p>
                     <p>
@@ -756,7 +757,7 @@ export function DemoPage() {
         </span>
         <span>
           Prueba a cambiar un valor en el código. No sale de tu navegador ni
-          crea recursos en AWS.
+          crea recursos en la nube.
         </span>
       </footer>
       {dialog === "create" && (
@@ -804,7 +805,7 @@ export function DemoPage() {
             </p>
             <p>
               La app, además, abre tus carpetas, guarda los cambios en tus
-              archivos, exporta el diagrama y despliega en un AWS simulado.{" "}
+              archivos, exporta el diagrama y despliega en nubes simuladas.{" "}
               <a href="https://github.com/RenzoAL7/TerraDock#opción-2-descargarlo-para-usar-tus-archivos">
                 Abrir tus archivos con la app local
               </a>
@@ -816,6 +817,7 @@ export function DemoPage() {
                 licencias del ordenado del diagrama
               </a>
               , <a href={awsIconsLicenseUrl}>iconos oficiales de AWS</a>,{" "}
+              <a href={azureIconsLicenseUrl}>iconos oficiales de Azure</a>,{" "}
               <a href={ociIconsLicenseUrl}>iconos oficiales de OCI</a> y{" "}
               <a href={fontLicensesUrl}>licencias de fuentes</a>.
             </p>
