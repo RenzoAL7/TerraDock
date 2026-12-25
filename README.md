@@ -14,7 +14,7 @@ TerraDock es un editor visual de Terraform que corre en tu equipo. Abres una car
 
 ### Opción 1: probarlo en el navegador
 
-Abre la [demo interactiva](https://terradock.renzoaguilar.dev/demo/). Sin instalar nada ni crear una cuenta.
+Abre la [demo interactiva](https://terradock.renzoaguilar.dev/demo/). Sin instalar nada ni crear una cuenta. Si nunca has escrito Terraform, empieza por la lección [Tu primera red](https://terradock.renzoaguilar.dev/demo/#primera-red).
 
 ### Opción 2: descargarlo para usar tus archivos
 
@@ -123,7 +123,7 @@ Más: [arquitectura](docs/architecture.md) · [desarrollo y pruebas](docs/develo
 - **AWS:** los [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/) oficiales, sin modificar ([origen y condiciones](web/src/assets/aws/aws-icons-license.txt)).
 - **Azure:** los [iconos de arquitectura](https://learn.microsoft.com/es-es/azure/architecture/icons/) oficiales, sin modificar ([origen y condiciones](web/src/assets/azure/azure-icons-license.txt)).
 - **Google Cloud:** los [iconos](https://cloud.google.com/icons) oficiales, sin modificar ([origen y condiciones](web/src/assets/google/google-cloud-icons-license.txt)).
-- **OCI:** los iconos oficiales del [kit de diagramas de Oracle](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm), convertidos a SVG sin cambiar formas ni colores ([origen y condiciones](web/src/assets/oci/oci-icons-license.txt)).
+- **OCI:** los iconos oficiales del [kit de diagramas de Oracle](https://docs.oracle.com/en-us/iaas/Content/General/Reference/graphicsfordiagrams.htm), convertidos a SVG sin cambiar formas ni colores; el tema oscuro los muestra con la luz invertida ([origen y condiciones](web/src/assets/oci/oci-icons-license.txt)).
 - **Sistemas operativos:** los logos de la página de descarga ([origen y condiciones](web/src/assets/os/os-logos-license.txt)).
 
 TerraDock es un proyecto independiente, sin afiliación con Amazon Web Services, Microsoft, Google, Oracle ni HashiCorp.
