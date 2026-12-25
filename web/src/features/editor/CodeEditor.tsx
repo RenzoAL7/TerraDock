@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { Diagnostic } from "../../lib/types";
+import { Echoes } from "./echo";
 import { minimalEdit } from "./minimalEdit";
 import { monaco } from "./monacoSetup";
 import { PendingReveal } from "./reveal";
@@ -113,6 +114,8 @@ export default function CodeEditor({
   // minimal edit, so scroll position, cursor and undo history survive.
   const valueRef = useRef(value);
   valueRef.current = value;
+  const [echoes] = useState(() => new Echoes());
+  const applying = useRef(false);
   const [pendingReveal] = useState(() => new PendingReveal());
   const revealAt = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor, target: number) => {
@@ -128,10 +131,14 @@ export default function CodeEditor({
     if (!editor || !model) return;
     const next = valueRef.current,
       current = model.getValue();
-    if (current !== next) applyEdit(editor, model, current, next);
+    if (!echoes.receive(next) && current !== next) {
+      applying.current = true;
+      applyEdit(editor, model, current, next);
+      applying.current = false;
+    }
     // A line asked for before this text arrived exists now.
     revealAt(editor, pendingReveal.take(model.getLineCount()));
-  }, [pendingReveal, revealAt]);
+  }, [echoes, pendingReveal, revealAt]);
   useEffect(syncValue, [syncValue, value]);
   // After syncing the value: a line added by the same update (a resource
   // created from the diagram) must exist before it is revealed. If it does
@@ -148,7 +155,10 @@ export default function CodeEditor({
       language="terradock-hcl"
       theme={`terradock-${theme}`}
       defaultValue={value}
-      onChange={(v) => onChange(v ?? "")}
+      onChange={(v = "") => {
+        if (!applying.current) echoes.send(v);
+        onChange(v);
+      }}
       loading={<div className="editor-loading">Abriendo editor local…</div>}
       onMount={(editor) => {
         editorRef.current = editor;
