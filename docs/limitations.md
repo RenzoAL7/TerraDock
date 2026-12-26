@@ -195,4 +195,4 @@ En desarrollo se utilizan dos procesos y un proxy de Vite. Las dependencias Go/n
 
 ## Estado del roadmap
 
-La planificación original se copió a `docs/roadmap.md` conservando sus casillas. Las funciones incluidas en esta demo deben evaluarse contra los criterios de aceptación completos antes de marcar una etapa como terminada. No se presenta un porcentaje de avance basado en número de pantallas.
+El [roadmap](roadmap.md) marca con `[x]` lo implementado y probado en `main`. Las funciones deben evaluarse contra los criterios de aceptación completos antes de marcar una etapa como terminada. No se presenta un porcentaje de avance basado en número de pantallas.

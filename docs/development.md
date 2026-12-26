@@ -135,4 +135,4 @@ Las ramas usan los prefijos `feat/`, `fix/`, `docs/`, `ci/` y `perf/` descritos 
 
 Antes de añadir un tipo de recurso, identifica qué relaciones y propiedades puede interpretar TerraDock y cómo se comporta cuando una expresión no es resoluble. Añade fixtures, pruebas y una entrada en la matriz de compatibilidad. Mantén los componentes de presentación independientes de la lectura y escritura de HCL.
 
-El [roadmap](roadmap.md) se conserva como planificación original con sus casillas pendientes. No se marcará una fase completa solo porque exista una pantalla que la represente.
+El [roadmap](roadmap.md) se actualiza con cada cambio que cumple una de sus casillas: `[x]` significa implementado y probado en `main`. No se marcará una fase completa solo porque exista una pantalla que la represente.

@@ -1,6 +1,6 @@
 # TerraDock — Roadmap de producto
 
-Estado: en desarrollo, preview funcional. Última revisión: 12 de noviembre de 2026. Las casillas marcadas `[x]` están implementadas y cubiertas por pruebas en `main`. Las demás siguen pendientes o solo están parcialmente resueltas.
+Estado: en desarrollo, preview funcional. Última revisión: 25 de diciembre de 2026, con la `v0.8.0` publicada. Las casillas marcadas `[x]` están implementadas y cubiertas por pruebas en `main`. Las demás siguen pendientes o solo están parcialmente resueltas.
 
 La meta es un IDE visual de Terraform que se ejecuta en el navegador, servido por un programa local en Go. El usuario inicia el programa, abre una carpeta y trabaja sobre sus archivos originales. El frontend, el análisis y el guardado funcionan en su PC.
 
@@ -15,6 +15,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 - **Prioridad de producto:** la **sincronización en tiempo real en ambos sentidos** entre archivo, código y diagrama. Ninguna funcionalidad nueva debe degradar su latencia ni su fiabilidad.
 - **Orden:** primero que funcione bien en local, después las integraciones. La primera integración es **Floci**, un emulador local de AWS, Azure, Google Cloud y Oracle Cloud (etapa V8), que adelanta parte de V1.
 - **Entrega de la portada:** imágenes **solo `linux/arm64`**, construidas en un runner ARM nativo. Se publican en GHCR por digest y se promueven automáticamente a `RenzoAL7/K3s-Cortex`, donde Argo CD las despliega. Un monitor revisa el sitio cada 3 horas. Ver [publicación](public-deployment.md).
+- **Entrega de la app:** un único archivo para cada sistema, que se descarga desde la portada o desde [Releases](https://github.com/RenzoAL7/TerraDock/releases). No se publica en Homebrew.
 
 ## Estado actual
 
@@ -24,9 +25,11 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 | IDE local (fase 2) | Mayormente completo. Abre al arrancar la carpeta indicada o la raíz con `.tf`, y explica un puerto ocupado. Las carpetas recientes se abren con un clic y `⌘K`/`Ctrl+K` busca recursos, archivos y acciones. Falta la gestión de archivos desde la interfaz (crear, renombrar, eliminar). |
 | Edición bidireccional (fase 3) | Núcleo completo y **en tiempo real**: código → diagrama mientras se escribe, inspector → código al instante, archivo externo → diagrama con eventos nativos y autoguardado de HCL válido con control de revisión. Los borradores sobreviven a cerrar o recargar la pestaña (IndexedDB, 7 días) y un conflicto se compara y resuelve (conservar el mío con fusión de tres vías, usar el del disco o editar el resultado). Falta el historial. |
 | Proyectos habituales (fase 4) | En curso: variables, locals (uno por clave), outputs y proveedores con alias son nodos con aristas; `count`/`for_each` se marcan sin expandir; el inspector explica por qué una propiedad no es editable; `.tf.json` se lista con aviso. Solo se leen los `tfvars` del proyecto para Floci. |
+| Nubes y gráfico (fase 5) | En curso: AWS, Azure, Google Cloud y Oracle Cloud con iconos oficiales, cada nube en un recuadro con su nombre y región, y líneas que rodean los recursos. Falta colapsar grupos, guardar posiciones y ver las dependencias por separado. |
 | Planes (fase 6) | Parcial por otra vía: el plan generado contra Floci se muestra sobre el diagrama. Todavía no se importa un JSON arbitrario. |
-| Demo y portada (fase 8) | Publicadas en el dominio, con el núcleo compartido vía WebAssembly. |
-| Floci (V8) | En curso: iniciar, plan, aplicar el plan revisado, leer estado y destruir; marcas por nodo; variables. Verificado contra Floci 1.5.33 y, para las otras nubes, contra `floci-az` 0.20.0, `floci-gcp` 0.16.0 y `floci-oci` 0.9.1 con Terraform en un contenedor sin salida a internet. Selector de emulador con AWS Emulator, el oficial de AWS (experimental, verificado con 1.0.578): se quedará como opción hasta que acepte `aws_instance` sin `availability_zone`; entonces se evaluará retirar Floci. |
+| Análisis (fase 7) | Parcial: doce [buenas prácticas](good-practices.md), con su explicación y cómo cumplirlas. Falta la severidad, los filtros, las exclusiones y el informe. |
+| Demo y portada (fase 8) | Publicadas en el dominio, con el núcleo compartido vía WebAssembly: diez ejemplos y la lección «Tu primera red». La portada está en español e inglés. |
+| Floci (V8) | En curso: iniciar, plan, aplicar el plan revisado, leer estado y destruir; marcas por nodo; variables. Verificado contra Floci 1.5.33 y, para las otras nubes, contra `floci-az` 0.20.0, `floci-gcp` 0.16.0 y `floci-oci` 0.9.1 con Terraform en un contenedor sin salida a internet. Selector de emulador con AWS Emulator, el oficial de AWS (experimental, verificado con 1.0.578): se quedará como opción hasta que acepte `aws_instance` sin `availability_zone`; entonces se evaluará retirar Floci. Su repositorio lo da por corregido desde la 1.0.627; falta comprobarlo con el paquete LTS que usa TerraDock. |
 
 ## 0. Cerrar el contrato antes de desarrollar
 
@@ -88,7 +91,7 @@ El 100 % se medirá contra este contrato y la lista de aceptación final. La vis
 
 **Terminado cuando:** una persona puede iniciar la herramienta, elegir una carpeta y explorar y editar un proyecto sin recargar manualmente la página ni tener que usar un segundo editor.
 
-El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google Cloud y OCI ([alcance](limitations.md#sugerencias-del-editor)).
+El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google Cloud y OCI, y completa en gris lo que falta de la palabra al pulsar `Tab` ([alcance](limitations.md#sugerencias-del-editor)).
 
 **Límite:** no hay validación con esquemas de proveedores ni refactorización de Terraform. Se evalúan más adelante.
 
@@ -153,9 +156,10 @@ El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google
 
 **Funcionalidades**
 
-- [ ] Agrupación por VPC, subnet y módulo cuando los datos permiten justificarla. Hecho: VPC y subnet, también al ordenar (cada contenedor se ordena por dentro y cuenta como un bloque para su padre). Pendiente: módulos.
+- [ ] Agrupación por VPC, subnet y módulo cuando los datos permiten justificarla. Hecho: nube, VPC y subnet, también al ordenar (cada contenedor se ordena por dentro y cuenta como un bloque para su padre). Pendiente: módulos.
 - [ ] Vistas de arquitectura y dependencias con leyenda y dirección de las relaciones. Hecho: la vista de arquitectura ordena las referencias de arriba abajo (dagre); con 300 y 1000 recursos de prueba, más del 90 % apuntan hacia abajo. Pendiente: vista de dependencias propia.
 - [x] Ordenado automático sin perder el sitio de lo existente: por capas al abrir y con «Ordenar»; al editar, renombrar o deshacer, los nodos conservan o recuperan su sitio y los nuevos van junto a su primer vecino.
+- [x] Líneas que se distinguen: rodean los recursos, las que salen del mismo comparten camino, las de recursos distintos van separadas y, si se cruzan, una salta sobre la otra.
 - [ ] Inspeccionar por qué existe una relación y qué atributo la origina.
 - [ ] Colapsar grupos, filtrar recursos y centrar resultados.
 - [ ] Guardar posiciones y preferencias separadas del código Terraform.
@@ -193,9 +197,9 @@ El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google
 **Funcionalidades**
 
 - [x] Catálogo inicial acotado de reglas de configuración, con identificador y documentación ([buenas prácticas](good-practices.md)).
-- [ ] Hallazgos con recurso, archivo, evidencia, severidad, explicación y recomendación.
+- [ ] Hallazgos con recurso, archivo, evidencia, severidad, explicación y recomendación. Hecho: recurso, archivo y línea, por qué importa y cómo arreglarlo. Falta la severidad.
 - [x] Resultados conforme, hallazgo, no aplicable e indeterminado; lo desconocido nunca equivale a aprobado.
-- [ ] Filtros por regla, categoría y severidad; navegar al código.
+- [ ] Filtros por regla, categoría y severidad; navegar al código. Hecho: navegar al código y al recurso. Faltan los filtros.
 - [ ] Exclusiones locales justificadas y visibles.
 - [ ] Informe exportable que indique qué reglas se evaluaron y cuáles no pudieron evaluarse.
 - [ ] Registrar reglas de forma que se puedan agregar sin cambiar el canvas; aplazar un lenguaje YAML genérico hasta tener necesidades verificadas.
@@ -210,12 +214,12 @@ El editor sugiere tipos, argumentos, valores y referencias de AWS, Azure, Google
 
 **Funcionalidades**
 
-- [ ] Ayuda contextual opcional: qué representa el recurso y dónde se define.
-- [ ] Tres ejemplos guiados (hay dos: `basic-vpc` y `web-app`): VPC con EC2; red con subnets públicas y privadas; aplicación web con balanceador y base de datos dentro de la cobertura disponible.
+- [x] Ayuda contextual: el inspector explica qué representa el recurso y dónde se define.
+- [ ] Tres ejemplos guiados: VPC con EC2; red con subnets públicas y privadas; aplicación web con balanceador y base de datos dentro de la cobertura disponible. Hecho: la lección «Tu primera red», de cinco pasos, en la demo. Los demás ejemplos (`basic-vpc`, `web-app` y los de la demo) se pueden abrir y editar, pero no guían paso a paso.
 - [ ] Templates con variables de entrada, supuestos, instrucciones y versiones de proveedores compatibles.
 - [ ] Previsualización de archivos y creación en un directorio nuevo; conflictos de nombres gestionados.
 - [ ] Verificación sintáctica y validación Terraform en el proceso de publicación de templates; indicar requisitos pendientes y no afirmar despliegue probado sin evidencia.
-- [ ] Landing con descarga, documentación, código fuente y Try Demo. Publicada en https://terradock.renzoaguilar.dev con código fuente, demo y una sección de descarga que apunta al último release de GitHub. Esos enlaces tienen archivos a partir del primer release (etiqueta `v*`).
+- [x] Landing con descarga, documentación, código fuente y demo, en https://terradock.renzoaguilar.dev. La descarga apunta al último release de GitHub.
 - [x] Demo con archivos de ejemplo en memoria, reinicio y las mismas restricciones de edición.
 - [x] Validar cómo compartir el núcleo de análisis y edición en la demo, por ejemplo mediante una prueba de WebAssembly. No crear un segundo parser con comportamiento diferente.
 - [x] Mantener la demo independiente de las carpetas del visitante y del servicio local.
@@ -228,9 +232,9 @@ Esta etapa reúne la evidencia de calidad; sus controles se desarrollan desde la
 
 **Entrega y calidad**
 
-- [ ] Binarios versionados para los sistemas y arquitecturas oficialmente soportados, con verificación de integridad. Implementado: `make package` y el workflow Binarios generan los 6 archivos (macOS, Linux y Windows; ARM64 y AMD64) con `checksums.txt` al publicar una etiqueta `v*`. Queda verificar el primer release publicado en cada sistema.
-- [ ] Instalación, actualización, reversión y desinstalación documentadas.
-- [ ] Arranque con una orden y apertura automática opcional del navegador; opción de abrir una ruta directamente. Hecho: arranque con una orden (`terradock`) y apertura del navegador desactivable con `--open=false`. Falta abrir un proyecto directamente al iniciar.
+- [ ] Binarios versionados para los sistemas y arquitecturas oficialmente soportados, con verificación de integridad. Implementado: `make package` y el workflow Binarios generan los 6 archivos (macOS, Linux y Windows; ARM64 y AMD64) con `checksums.txt` al publicar una etiqueta `v*`; hay versiones publicadas desde la `v0.1.0`. La `v0.8.0` se comprobó en macOS con Apple Silicon. Falta comprobar un release en Windows, Linux y macOS con Intel.
+- [ ] Instalación, actualización, reversión y desinstalación documentadas. Hecho: la instalación, en el README. Falta el resto.
+- [x] Arranque con una orden (`terradock`), apertura del navegador desactivable con `--open=false` y opción de abrir un proyecto directamente (`terradock ./infra`).
 - [ ] Funcionamiento básico sin Terraform, credenciales AWS ni conexión a Internet después de instalar.
 - [x] Frontend y recursos servidos localmente, sin dependencias externas necesarias para editar.
 - [x] Servidor limitado a loopback; sesión y comprobación de origen/host para operaciones sensibles.
@@ -268,23 +272,23 @@ Estas casillas se marcan solo cuando el flujo completo cumple sus pruebas en la 
 | Etapa | Capacidades | Condición para considerarla terminada |
 | --- | --- | --- |
 | V1 — Operaciones Terraform | `validate`, `init` y `plan` iniciados por el usuario, con argumentos/contexto explícitos, progreso, cancelación, errores y tratamiento de credenciales. El ejecutor de Floci ya cubre progreso, cancelación, errores y aislamiento de credenciales para el emulador | Comandos y cancelación probados; abrir una carpeta no ejecuta Terraform; el usuario distingue procesamiento local de llamadas a proveedores |
-| V2 — Construcción visual (**en curso**) | Crear y eliminar recursos compatibles, editar referencias, listas y mapas simples; preview del diff y deshacer. Hecho: crear desde el diagrama (paleta de 9 tipos AWS, referencias a recursos existentes, archivo existente como borrador o archivo nuevo, deshacer, también en la demo pública). Pendiente: eliminar, conectar arrastrando entre nodos (escribir `subnet_id = aws_subnet.x.id` para pares permitidos), editar listas y mapas, diff previo | Operaciones probadas sobre archivos reales, referencias revisadas y conflictos resueltos; arrastrar para ordenar sigue sin modificar infraestructura |
-| V3 — Aprendizaje y patrones | Learn Mode ampliado, ejercicios y templates intermedios; serverless, Lambda/API Gateway, ECS y otros recursos según demanda | Cada ejemplo tiene objetivo, entradas, supuestos, validación y límites de despliegue publicados |
+| V2 — Construcción visual (**en curso**) | Crear y eliminar recursos compatibles, editar referencias, listas y mapas simples; preview del diff y deshacer. Hecho: crear desde el diagrama (nueve tipos por cada una de las cuatro nubes, conectados al recurso seleccionado, subred pública o privada, archivo existente como borrador o archivo nuevo, deshacer, también en la demo pública). Pendiente: eliminar, conectar arrastrando entre nodos (escribir `subnet_id = aws_subnet.x.id` para pares permitidos), editar listas y mapas, diff previo | Operaciones probadas sobre archivos reales, referencias revisadas y conflictos resueltos; arrastrar para ordenar sigue sin modificar infraestructura |
+| V3 — Aprendizaje y patrones (**en curso**) | Hecho: la primera lección, «Tu primera red», en la demo. Pendiente: más lecciones, según cómo les vaya a quienes la prueben; Learn Mode ampliado, ejercicios y templates intermedios; serverless, Lambda/API Gateway, ECS y otros recursos según demanda | Cada ejemplo tiene objetivo, entradas, supuestos, validación y límites de despliegue publicados |
 | V4 — Análisis extensible y madurez | Nuevas reglas de seguridad, fiabilidad e IaC; perfiles por tipo de sistema; plugins o formato declarativo | Metodología, aplicabilidad, cobertura y casos de prueba publicados; el score, si se incorpora, admite desconocidos y no certifica producción |
 | V5 — Impacto y orden | Dependencias transitivas, impacto potencial y contraste con acciones del plan; orden conceptual de dependencias | Distingue relación estática de modificación planificada y de impacto en ejecución; no presenta un grafo reducido como secuencia exacta de Terraform |
 | V6 — Networking | Evaluación estática de rutas y reglas compatibles; Trace Connection con supuestos y resultado permitido/bloqueado/indeterminado según el modelo | Un conjunto publicado de casos y limitaciones verifica el modelo; reglas de seguridad aisladas no se presentan como prueba de conectividad real |
 | V7 — Git visual | Comparación con commits/ramas, cambios arquitectónicos y ayuda para revisión | Comparaciones reproducibles; Git no sustituye la gestión de borradores ni sobrescribe cambios locales |
 | V8 — Floci y despliegue local (**en curso**) | Integración opcional, ejecución explícita en el entorno local y comparación con su estado. Hecho: iniciar Floci, plan, aplicar solo el plan revisado (se invalida si cambian los archivos), leer estado, destruir sin refresh, marcas por nodo (crear/actualizar/reemplazar/eliminar/en Floci), variables desde `tfvars` o el panel, copia aislada con overrides y sin credenciales reales. Pendiente: comparar atributos con el estado y avisar de servicios o tipos no emulados antes de aplicar | Se verifica contra el emulador real y se distinguen sus límites respecto a AWS; la integración no altera endpoints de proyectos silenciosamente |
 
-La evaluación completa de IAM, estimación de costos, otros proveedores, colaboración, AI y asistencia avanzada de edición mediante un servidor de lenguaje quedan como líneas opcionales. No se necesitan para cerrar el producto Terraform/AWS definido aquí.
+Azure, Google Cloud y Oracle Cloud ya están en el diagrama, las sugerencias, «Crear recurso» y el emulador, aunque v1.0 solo exige AWS. La evaluación completa de IAM, estimación de costos, otros proveedores además de esos, colaboración, AI y asistencia avanzada de edición mediante un servidor de lenguaje quedan como líneas opcionales. No se necesitan para cerrar el producto Terraform/AWS definido aquí.
 
 ## Orden de trabajo inmediato
 
-1. Hecho: la sincronización con 300 recursos queda por debajo de un segundo ([rendimiento](performance.md)). Falta repetir la medición en otras máquinas y sistemas.
-2. Cerrar la fase 3: comparación de versiones en conflicto, recuperación de borradores tras cerrar o reiniciar, y archivos creados, renombrados o eliminados externamente.
-3. Completar V8: detectar antes de aplicar los tipos y servicios que el emulador elegido no emula (por ejemplo `t3.large` en Floci, o `aws_instance` sin `availability_zone` en AWS Emulator) y comparar atributos con el estado desplegado.
-4. Fase 4: variables, locals, outputs y módulos locales visibles en el diagrama.
-5. Fase 9: publicar un release (etiqueta `v*`) de los binarios ARM64 y AMD64 para macOS, Linux y Windows, ya implementados con frontend incrustado y apertura del navegador (corren en la laptop de cada persona; la imagen del sitio sigue solo en ARM64). Después, firma de código, actualización y desinstalación documentadas.
+1. Probar la lección «Tu primera red» con cinco personas que estén empezando, sin ayudarlas, y anotar dónde se paran. Lo que se aprenda decide si se escriben más lecciones y cambia el orden de lo que sigue.
+2. Cerrar la fase 3: que no se pierda un cambio externo que cae justo durante el guardado, historial para recuperar cambios propios y edición coordinada entre dos pestañas.
+3. Completar V8: detectar antes de aplicar los tipos y servicios que el emulador elegido no emula (por ejemplo `t3.large` en Floci) y comparar atributos con el estado desplegado.
+4. Completar la fase 4: recorrer módulos locales y distinguir valores literales, predeterminados y desconocidos.
+5. Fase 9: comprobar un release en Windows, Linux y macOS con Intel, medir el rendimiento en otras máquinas, firmar los binarios y documentar cómo actualizar y desinstalar.
 
 No se asignan fechas antes de validar el núcleo técnico. Las estimaciones se harán con evidencia de esa prueba y la disponibilidad real de trabajo.
 
